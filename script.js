@@ -565,6 +565,7 @@ function abrirModulo(modulo) {
     if(modulo === "custos")            renderCustos();
     if(modulo === "funcionarios")      renderFuncionarios();
     if(modulo === "financeiro")        renderFinanceiro();
+    if(modulo === "prolabore")         renderProlabore();
     if(modulo === "clientes")          renderClientes();
     if(modulo === "materiais")         renderTabelaMateriais();
     if(modulo === "gerenciarUsuarios") renderListaUsuarios();
@@ -966,50 +967,33 @@ function renderFinanceiro() {
     +'</div>';
 }
 
-function telaProlabore() {
-  var entradas=0,saidas=0,folhaLanc=0,totalCustosP=0,totalFolha=0;
-  for(var i=0;i<lancamentos.length;i++){
-    var l=lancamentos[i];
-    if(l.tipo==="entrada") entradas+=l.valor;
-    else if(l.tipo==="folha") folhaLanc+=l.valor;
-    else saidas+=l.valor;
+function _migrarConfigSocios() {
+  if (!configSocios || typeof configSocios !== "object") {
+    configSocios = {configurado:false, socios:[]};
+    return;
   }
-  for(var i=0;i<custos.length;i++) totalCustosP+=custos[i].valor;
-  for(var i=0;i<funcionarios.length;i++) totalFolha+=funcionarios[i].custoTotal;
-  totalFolha+=folhaLanc;
-  var outras=saidas-totalCustosP; if(outras<0) outras=0;
-  var somenteLeitura = !podeEditar("prolabore");
-  var html = '<h2>Lucro e Pro-labore</h2>';
-  if(somenteLeitura){
-    html += '<div class="card" style="background:#fff8e1;border-left:4px solid #fb8c00"><p style="margin:0;font-size:0.85rem">🔒 <strong>Modo somente-leitura.</strong> Seu perfil pode visualizar, mas não pode editar ou fazer lançamentos no lucro e pró-labore.</p></div>';
+  if (Array.isArray(configSocios.socios)) {
+    if (typeof configSocios.configurado !== "boolean") configSocios.configurado = configSocios.socios.length > 0;
+    return;
   }
-  html += '<div class="card" style="background:#f0f7ff;">'
-  +'<h3>Dados Automaticos</h3><hr/>'
-  +'<p>Faturamento: <strong style="color:green">R$ '+entradas.toFixed(2)+'</strong></p>'
-  +'<p>Custos de Obra: <strong style="color:red">R$ '+totalCustosP.toFixed(2)+'</strong></p>'
-  +'<p>Folha: <strong style="color:red">R$ '+totalFolha.toFixed(2)+'</strong></p>'
-  +'<p>Outras Saidas: <strong style="color:red">R$ '+outras.toFixed(2)+'</strong></p>'
-  +'</div>';
-  if(!configSocios || typeof configSocios !== "object") configSocios = {nomeSocio1:"",nomeSocio2:"",proLabore1:2000,proLabore2:2000,percLucro1:50};
-  var cs = configSocios;
-  if(!somenteLeitura){
-    html += '<div class="card">'
-    +'<h3>Configuracao dos Socios</h3>'
-    +'<label>Nome do Socio 1</label><input type="text" id="socio1" placeholder="Ex: Joao" value="'+(cs.nomeSocio1||"")+'"/>'
-    +'<label>Pro-labore do Socio 1 (R$)</label><input type="text" inputmode="decimal" id="proLabore1" placeholder="2000" value="'+(cs.proLabore1||"")+'"/>'
-    +'<label>Nome do Socio 2</label><input type="text" id="socio2" placeholder="Ex: Pedro" value="'+(cs.nomeSocio2||"")+'"/>'
-    +'<label>Pro-labore do Socio 2 (R$)</label><input type="text" inputmode="decimal" id="proLabore2" placeholder="2000" value="'+(cs.proLabore2||"")+'"/>'
-    +'<label>Participacao do Socio 1 no Lucro (%)</label><input type="text" inputmode="decimal" id="percSocio1" placeholder="50" value="'+(cs.percLucro1!=null?cs.percLucro1:50)+'"/>'
-    +'<p style="font-size:0.78rem;color:#666;margin-top:6px">A sobra é dividida igualmente até completar o pró-labore de cada sócio. O que sobrar depois é distribuído como lucro pelos percentuais acima.</p>'
-    +'<button onclick="calcularProlabore()">Calcular Lucro e Pro-labore</button>'
-    +'</div>';
-  }
-  html += '<div id="resultadoProlabore"></div>';
-  return html;
+  var pl1 = configSocios.proLabore1 != null ? configSocios.proLabore1 : 2000;
+  var pl2 = configSocios.proLabore2 != null ? configSocios.proLabore2 : 2000;
+  var perc1 = configSocios.percLucro1 != null ? configSocios.percLucro1 : 50;
+  var lista = [
+    {nome: configSocios.nomeSocio1 || "", proLabore: pl1, percLucro: perc1},
+    {nome: configSocios.nomeSocio2 || "", proLabore: pl2, percLucro: 100 - perc1}
+  ];
+  var configurado = !!(configSocios.nomeSocio1 || configSocios.nomeSocio2);
+  configSocios = {configurado: configurado, socios: lista};
 }
 
-function calcularProlabore() {
-  if(!podeEditar("prolabore")){ alert("Seu perfil não pode editar lucro e pró-labore."); return; }
+function telaProlabore() {
+  window._editandoSocios = false;
+  window._sociosTemp = null;
+  return '<h2>Lucro e Pro-labore</h2><div id="prolaboreContent"></div>';
+}
+
+function _calcularSobraProlabore() {
   var entradas=0,saidas=0,folhaLanc=0,totalCustosP=0,totalFolha=0;
   for(var i=0;i<lancamentos.length;i++){
     var l=lancamentos[i];
@@ -1022,51 +1006,170 @@ function calcularProlabore() {
   totalFolha+=folhaLanc;
   var outras=saidas-totalCustosP; if(outras<0) outras=0;
   var sobra=entradas-(totalCustosP+totalFolha+outras);
-  var s1=document.getElementById("socio1").value||"Socio 1";
-  var s2=document.getElementById("socio2").value||"Socio 2";
-  var pl1=_parseDec(document.getElementById("proLabore1").value);
-  var pl2=_parseDec(document.getElementById("proLabore2").value);
-  var p1=_parseDec(document.getElementById("percSocio1").value); if(!p1&&p1!==0) p1=50;
-  var p2=100-p1;
-  configSocios={nomeSocio1:s1,nomeSocio2:s2,proLabore1:pl1,proLabore2:pl2,percLucro1:p1};
-  salvar("configSocios",configSocios);
-  var pro1=0,pro2=0,lucro=0;
-  if(sobra>0){
-    var metade=sobra/2;
-    pro1=Math.min(metade,pl1);
-    pro2=Math.min(metade,pl2);
-    lucro=sobra-pro1-pro2;
-    if(lucro<0) lucro=0;
+  return {entradas:entradas, totalCustosP:totalCustosP, totalFolha:totalFolha, outras:outras, sobra:sobra};
+}
+
+function _renderResultadoSocios(sobra) {
+  var socios = (configSocios && configSocios.socios) ? configSocios.socios : [];
+  var n = socios.length;
+  if (!n) return '';
+  var prolabore = []; var totalProlabore = 0;
+  if (sobra > 0) {
+    var fatia = sobra / n;
+    for (var i=0;i<n;i++) {
+      var pl = socios[i].proLabore || 0;
+      var p = Math.min(fatia, pl);
+      prolabore.push(p);
+      totalProlabore += p;
+    }
+  } else {
+    for (var i=0;i<n;i++) prolabore.push(0);
   }
-  var luc1=lucro*p1/100;
-  var luc2=lucro*p2/100;
-  var totalS1=pro1+luc1;
-  var totalS2=pro2+luc2;
-  var corSobra=sobra>=0?"#1a73e8":"red";
-  document.getElementById("resultadoProlabore").innerHTML=
-    '<div class="card resultado">'
-    +'<h3>Resultado</h3>'
-    +'<p><strong>Faturamento:</strong> R$ '+entradas.toFixed(2)+'</p><hr/>'
-    +'<p style="color:red"><strong>(-) Custos:</strong> R$ '+totalCustosP.toFixed(2)+'</p>'
-    +'<p style="color:red"><strong>(-) Folha:</strong> R$ '+totalFolha.toFixed(2)+'</p>'
-    +'<p style="color:red"><strong>(-) Outras Saidas:</strong> R$ '+outras.toFixed(2)+'</p><hr/>'
-    +'<p style="font-size:1.1rem;color:'+corSobra+'"><strong>Sobra para distribuir: R$ '+sobra.toFixed(2)+'</strong></p>'
-    +'</div>'
-    +'<div class="card resultado" style="background:#f0f7ff">'
-    +'<h3>Pro-labore (até R$ '+(pl1+pl2).toFixed(2)+' total)</h3>'
-    +'<p><strong>'+s1+':</strong> <span style="color:#1a73e8;font-weight:bold">R$ '+pro1.toFixed(2)+'</span> <span style="font-size:0.78rem;color:#888">(limite R$ '+pl1.toFixed(2)+')</span></p>'
-    +'<p style="margin-top:6px"><strong>'+s2+':</strong> <span style="color:#1a73e8;font-weight:bold">R$ '+pro2.toFixed(2)+'</span> <span style="font-size:0.78rem;color:#888">(limite R$ '+pl2.toFixed(2)+')</span></p>'
-    +'</div>'
-    +'<div class="card resultado" style="background:#e8f5e9">'
-    +'<h3>Lucro distribuído: R$ '+lucro.toFixed(2)+'</h3>'
-    +'<p><strong>'+s1+' ('+p1+'%):</strong> <span style="color:#2e7d32;font-weight:bold">R$ '+luc1.toFixed(2)+'</span></p>'
-    +'<p style="margin-top:6px"><strong>'+s2+' ('+p2+'%):</strong> <span style="color:#2e7d32;font-weight:bold">R$ '+luc2.toFixed(2)+'</span></p>'
-    +'</div>'
-    +'<div class="card resultado" style="background:#fff8e1">'
-    +'<h3>Total a receber por sócio</h3>'
-    +'<p style="font-size:1.05rem"><strong>'+s1+':</strong> <span style="color:#1a73e8;font-weight:bold">R$ '+totalS1.toFixed(2)+'</span></p>'
-    +'<p style="margin-top:6px;font-size:1.05rem"><strong>'+s2+':</strong> <span style="color:#1a73e8;font-weight:bold">R$ '+totalS2.toFixed(2)+'</span></p>'
+  var lucro = sobra - totalProlabore; if (lucro < 0) lucro = 0;
+  var totalPL = 0;
+  for (var i=0;i<n;i++) totalPL += (socios[i].proLabore||0);
+
+  var htmlPL = '<div class="card resultado" style="background:#f0f7ff">'
+    +'<h3>Pró-labore (limite total: R$ '+totalPL.toFixed(2)+')</h3>';
+  for (var i=0;i<n;i++) {
+    htmlPL += '<p style="'+(i>0?'margin-top:6px':'')+'"><strong>'+(socios[i].nome||("Sócio "+(i+1)))+':</strong> <span style="color:#1a73e8;font-weight:bold">R$ '+prolabore[i].toFixed(2)+'</span> <span style="font-size:0.78rem;color:#888">(limite R$ '+(socios[i].proLabore||0).toFixed(2)+')</span></p>';
+  }
+  htmlPL += '</div>';
+
+  var htmlLucro = '<div class="card resultado" style="background:#e8f5e9">'
+    +'<h3>Lucro distribuído: R$ '+lucro.toFixed(2)+'</h3>';
+  var luc = [];
+  for (var i=0;i<n;i++) {
+    var perc = socios[i].percLucro || 0;
+    var v = lucro * perc / 100;
+    luc.push(v);
+    htmlLucro += '<p style="'+(i>0?'margin-top:6px':'')+'"><strong>'+(socios[i].nome||("Sócio "+(i+1)))+' ('+perc+'%):</strong> <span style="color:#2e7d32;font-weight:bold">R$ '+v.toFixed(2)+'</span></p>';
+  }
+  htmlLucro += '</div>';
+
+  var htmlTotal = '<div class="card resultado" style="background:#fff8e1">'
+    +'<h3>Total a receber por sócio</h3>';
+  for (var i=0;i<n;i++) {
+    var t = prolabore[i] + luc[i];
+    htmlTotal += '<p style="'+(i>0?'margin-top:6px;':'')+'font-size:1.05rem"><strong>'+(socios[i].nome||("Sócio "+(i+1)))+':</strong> <span style="color:#1a73e8;font-weight:bold">R$ '+t.toFixed(2)+'</span></p>';
+  }
+  htmlTotal += '</div>';
+
+  return htmlPL + htmlLucro + htmlTotal;
+}
+
+function renderProlabore() {
+  _migrarConfigSocios();
+  var cont = document.getElementById("prolaboreContent");
+  if (!cont) return;
+  var d = _calcularSobraProlabore();
+  var podeEdit = podeEditar("prolabore");
+  var corSobra = d.sobra >= 0 ? "#1a73e8" : "red";
+  var html = '';
+  if (!podeEdit) {
+    html += '<div class="card" style="background:#fff8e1;border-left:4px solid #fb8c00"><p style="margin:0;font-size:0.85rem">🔒 <strong>Modo somente-leitura.</strong> Seu perfil pode visualizar, mas não pode editar.</p></div>';
+  }
+  html += '<div class="card" style="background:#f0f7ff;">'
+    +'<h3>Dados Automáticos</h3><hr/>'
+    +'<p>Faturamento: <strong style="color:green">R$ '+d.entradas.toFixed(2)+'</strong></p>'
+    +'<p>Custos de Obra: <strong style="color:red">R$ '+d.totalCustosP.toFixed(2)+'</strong></p>'
+    +'<p>Folha: <strong style="color:red">R$ '+d.totalFolha.toFixed(2)+'</strong></p>'
+    +'<p>Outras Saídas: <strong style="color:red">R$ '+d.outras.toFixed(2)+'</strong></p>'
+    +'<hr/><p style="font-size:1.05rem;color:'+corSobra+'"><strong>Sobra para distribuir: R$ '+d.sobra.toFixed(2)+'</strong></p>'
     +'</div>';
+
+  var mostrarForm = podeEdit && (!configSocios.configurado || window._editandoSocios);
+  if (mostrarForm) {
+    if (!window._sociosTemp) {
+      window._sociosTemp = (configSocios.socios && configSocios.socios.length)
+        ? JSON.parse(JSON.stringify(configSocios.socios))
+        : [{nome:"",proLabore:2000,percLucro:50},{nome:"",proLabore:2000,percLucro:50}];
+    }
+    html += '<div class="card">'
+      +'<h3>Configuração dos Sócios</h3>'
+      +'<div id="listaSocios"></div>'
+      +'<button onclick="adicionarSocio()" style="background:#43a047;margin-top:8px">+ Adicionar Sócio</button>'
+      +'<button onclick="salvarConfigSocios()" style="background:#1a73e8;margin-top:8px">💾 Salvar e Calcular</button>';
+    if (configSocios.configurado) {
+      html += '<button onclick="cancelarEdicaoSocios()" style="background:#888;margin-top:8px">Cancelar</button>';
+    }
+    html += '<p style="font-size:0.78rem;color:#666;margin-top:8px">A sobra é dividida igualmente entre os sócios até completar o pró-labore de cada um. O que restar é distribuído como lucro pelos percentuais.</p>'
+      +'</div>';
+  } else if (configSocios.configurado) {
+    html += _renderResultadoSocios(d.sobra);
+    if (podeEdit) {
+      html += '<div style="text-align:center;margin-top:12px"><button onclick="iniciarEdicaoSocios()" style="background:#fb8c00">✏️ Editar Configuração dos Sócios</button></div>';
+    }
+  }
+  cont.innerHTML = html;
+  if (mostrarForm) renderListaSocios();
+}
+
+function renderListaSocios() {
+  var el = document.getElementById("listaSocios");
+  if (!el) return;
+  var lista = window._sociosTemp || [];
+  var html = '';
+  for (var i=0;i<lista.length;i++) {
+    var s = lista[i];
+    html += '<div style="border:1px solid #eee;border-radius:8px;padding:10px;margin-top:8px;background:#fafafa">'
+      +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><strong style="color:#1a73e8">Sócio '+(i+1)+'</strong>'
+      +(lista.length>1?'<span onclick="removerSocio('+i+')" style="color:red;cursor:pointer;font-size:0.85rem">🗑️ remover</span>':'')
+      +'</div>'
+      +'<label style="font-size:0.8rem">Nome</label><input type="text" placeholder="Nome do sócio" value="'+(s.nome||"")+'" oninput="window._sociosTemp['+i+'].nome=this.value" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem;margin-bottom:6px"/>'
+      +'<label style="font-size:0.8rem">Pró-labore (R$)</label><input type="text" inputmode="decimal" placeholder="2000" value="'+(s.proLabore!=null?s.proLabore:"")+'" oninput="window._sociosTemp['+i+'].proLabore=_parseDec(this.value)" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem;margin-bottom:6px"/>'
+      +'<label style="font-size:0.8rem">% no Lucro</label><input type="text" inputmode="decimal" placeholder="50" value="'+(s.percLucro!=null?s.percLucro:"")+'" oninput="window._sociosTemp['+i+'].percLucro=_parseDec(this.value)" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem"/>'
+      +'</div>';
+  }
+  el.innerHTML = html;
+}
+
+function adicionarSocio() {
+  if (!window._sociosTemp) window._sociosTemp = [];
+  window._sociosTemp.push({nome:"",proLabore:2000,percLucro:0});
+  renderListaSocios();
+}
+
+function removerSocio(i) {
+  if (!window._sociosTemp || window._sociosTemp.length<=1) { alert("É preciso ter pelo menos um sócio."); return; }
+  if (!confirm("Remover este sócio?")) return;
+  window._sociosTemp.splice(i,1);
+  renderListaSocios();
+}
+
+function iniciarEdicaoSocios() {
+  if (!podeEditar("prolabore")) { alert("Seu perfil não pode editar."); return; }
+  window._editandoSocios = true;
+  window._sociosTemp = JSON.parse(JSON.stringify(configSocios.socios||[]));
+  renderProlabore();
+}
+
+function cancelarEdicaoSocios() {
+  window._editandoSocios = false;
+  window._sociosTemp = null;
+  renderProlabore();
+}
+
+function salvarConfigSocios() {
+  if (!podeEditar("prolabore")) { alert("Seu perfil não pode editar."); return; }
+  var lista = window._sociosTemp || [];
+  if (!lista.length) { alert("Adicione pelo menos um sócio."); return; }
+  var totalPerc = 0;
+  for (var i=0;i<lista.length;i++) {
+    var s = lista[i];
+    if (!s.nome || !String(s.nome).trim()) { alert("Preencha o nome do Sócio "+(i+1)+"."); return; }
+    s.proLabore = _parseDec(s.proLabore);
+    s.percLucro = _parseDec(s.percLucro);
+    totalPerc += s.percLucro;
+  }
+  if (Math.abs(totalPerc - 100) > 0.01) {
+    if (!confirm("A soma dos percentuais de lucro está em "+totalPerc.toFixed(2)+"% (o ideal é 100%). Deseja salvar mesmo assim?")) return;
+  }
+  configSocios = {configurado: true, socios: JSON.parse(JSON.stringify(lista))};
+  salvar("configSocios", configSocios);
+  window._editandoSocios = false;
+  window._sociosTemp = null;
+  renderProlabore();
 }
 
 function gerarPDF() {
