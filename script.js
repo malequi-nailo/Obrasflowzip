@@ -994,19 +994,25 @@ function telaProlabore() {
 }
 
 function _calcularSobraProlabore() {
-  var entradas=0,saidas=0,folhaLanc=0,totalCustosP=0,totalFolha=0;
+  var entradas=0,saidas=0,folhaLanc=0,totalCustosP=0,maoObraCusto=0,totalFolha=0;
   for(var i=0;i<lancamentos.length;i++){
     var l=lancamentos[i];
     if(l.tipo==="entrada") entradas+=l.valor;
     else if(l.tipo==="folha") folhaLanc+=l.valor;
     else saidas+=l.valor;
   }
-  for(var i=0;i<custos.length;i++) totalCustosP+=custos[i].valor;
+  for(var i=0;i<custos.length;i++) {
+    if(custos[i].tipo === "Mao de Obra") maoObraCusto += custos[i].valor;
+    else totalCustosP += custos[i].valor;
+  }
   for(var i=0;i<funcionarios.length;i++) totalFolha+=funcionarios[i].custoTotal;
-  totalFolha+=folhaLanc;
+  totalFolha += folhaLanc;
+  // Se a folha realmente paga não cobre a estimativa de mão de obra do orçamento,
+  // completa com a estimativa restante (evita contar duas vezes quando a folha for lançada).
+  if (totalFolha < maoObraCusto) totalFolha = maoObraCusto;
   var outras=saidas-totalCustosP; if(outras<0) outras=0;
   var sobra=entradas-(totalCustosP+totalFolha+outras);
-  return {entradas:entradas, totalCustosP:totalCustosP, totalFolha:totalFolha, outras:outras, sobra:sobra};
+  return {entradas:entradas, totalCustosP:totalCustosP, totalFolha:totalFolha, outras:outras, sobra:sobra, maoObraCusto:maoObraCusto, folhaReal:funcionarios.reduce(function(a,f){return a+(f.custoTotal||0);},0)+folhaLanc};
 }
 
 function _renderResultadoSocios(sobra) {
@@ -1069,11 +1075,22 @@ function renderProlabore() {
   if (!podeEdit) {
     html += '<div class="card" style="background:#fff8e1;border-left:4px solid #fb8c00"><p style="margin:0;font-size:0.85rem">🔒 <strong>Modo somente-leitura.</strong> Seu perfil pode visualizar, mas não pode editar.</p></div>';
   }
+  var avisoMao = "";
+  if (d.maoObraCusto > 0) {
+    if (d.folhaReal >= d.maoObraCusto) {
+      avisoMao = '<p style="font-size:0.75rem;color:#888;margin-top:4px">↳ Mão de obra orçada (R$ '+d.maoObraCusto.toFixed(2)+') já paga via folha — não é contada novamente.</p>';
+    } else if (d.folhaReal > 0) {
+      avisoMao = '<p style="font-size:0.75rem;color:#888;margin-top:4px">↳ Mão de obra orçada R$ '+d.maoObraCusto.toFixed(2)+' | folha paga R$ '+d.folhaReal.toFixed(2)+' (usado o maior, sem duplicar).</p>';
+    } else {
+      avisoMao = '<p style="font-size:0.75rem;color:#888;margin-top:4px">↳ Inclui R$ '+d.maoObraCusto.toFixed(2)+' de mão de obra orçada (ainda sem folha lançada).</p>';
+    }
+  }
   html += '<div class="card" style="background:#f0f7ff;">'
     +'<h3>Dados Automáticos</h3><hr/>'
     +'<p>Faturamento: <strong style="color:green">R$ '+d.entradas.toFixed(2)+'</strong></p>'
-    +'<p>Custos de Obra: <strong style="color:red">R$ '+d.totalCustosP.toFixed(2)+'</strong></p>'
-    +'<p>Folha: <strong style="color:red">R$ '+d.totalFolha.toFixed(2)+'</strong></p>'
+    +'<p>Custos de Obra (sem mão de obra): <strong style="color:red">R$ '+d.totalCustosP.toFixed(2)+'</strong></p>'
+    +'<p>Folha (mão de obra): <strong style="color:red">R$ '+d.totalFolha.toFixed(2)+'</strong></p>'
+    +avisoMao
     +'<p>Outras Saídas: <strong style="color:red">R$ '+d.outras.toFixed(2)+'</strong></p>'
     +'<hr/><p style="font-size:1.05rem;color:'+corSobra+'"><strong>Sobra para distribuir: R$ '+d.sobra.toFixed(2)+'</strong></p>'
     +'</div>';
