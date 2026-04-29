@@ -609,7 +609,16 @@ function telaOrcamentos() {
 }
 
 function adicionarMaterial()  { materiais.push({desc:"",unid:"un",qtd:0,unit:0}); renderMateriais(); }
-function adicionarMaoDeObra() { maoDeObra.push({desc:"",unid:"h",qtd:0,unit:0});  renderMaoDeObra(); }
+function adicionarMaoDeObra() { maoDeObra.push({desc:"",unid:"hora",qtd:0,unit:0});  renderMaoDeObra(); }
+
+function _parseDec(v){ if(v==null) return 0; return parseFloat(String(v).replace(',','.'))||0; }
+function _atualizarTotalLinha(tipo, i){
+  var arr = (tipo==='mat') ? materiais : maoDeObra;
+  var item = arr[i]; if(!item) return;
+  var t = (item.qtd||0)*(item.unit||0);
+  var sp = document.getElementById('total_'+tipo+'_'+i);
+  if(sp) sp.textContent = 'Total: R$ '+t.toFixed(2);
+}
 
 function renderMateriais() {
   var el = document.getElementById("listaMateriais");
@@ -621,11 +630,11 @@ function renderMateriais() {
     +'<input type="text" placeholder="Descricao" value="'+m.desc+'" oninput="materiais['+i+'].desc=this.value" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;margin-bottom:6px;font-size:0.9rem"/>'
     +'<div style="display:flex;gap:6px;">'
     +'<input type="text" placeholder="Unid" value="'+m.unid+'" oninput="materiais['+i+'].unid=this.value" style="width:55px;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem"/>'
-    +'<input type="number" placeholder="Qtd" value="'+(m.qtd||"")+'" oninput="materiais['+i+'].qtd=parseFloat(this.value)||0;calcularOrcamento()" style="flex:1;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem"/>'
-    +'<input type="number" placeholder="R$ Unit" value="'+(m.unit||"")+'" oninput="materiais['+i+'].unit=parseFloat(this.value)||0;calcularOrcamento()" style="flex:1;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem"/>'
+    +'<input type="text" inputmode="decimal" placeholder="Qtd" value="'+(m.qtd||"")+'" oninput="materiais['+i+'].qtd=_parseDec(this.value);_atualizarTotalLinha(\'mat\','+i+');calcularOrcamento()" style="flex:1;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem"/>'
+    +'<input type="text" inputmode="decimal" placeholder="R$ Unit" value="'+(m.unit||"")+'" oninput="materiais['+i+'].unit=_parseDec(this.value);_atualizarTotalLinha(\'mat\','+i+');calcularOrcamento()" style="flex:1;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem"/>'
     +'</div>'
     +'<div style="display:flex;justify-content:space-between;margin-top:6px;">'
-    +'<span style="color:#1a73e8;font-weight:bold;font-size:0.9rem">Total: R$ '+((m.qtd||0)*(m.unit||0)).toFixed(2)+'</span>'
+    +'<span id="total_mat_'+i+'" style="color:#1a73e8;font-weight:bold;font-size:0.9rem">Total: R$ '+((m.qtd||0)*(m.unit||0)).toFixed(2)+'</span>'
     +'<span onclick="materiais.splice('+i+',1);renderMateriais();calcularOrcamento()" style="color:red;font-size:0.8rem;cursor:pointer">remover</span>'
     +'</div></div>';
   }
@@ -638,15 +647,23 @@ function renderMaoDeObra() {
   var html = "";
   for(var i=0;i<maoDeObra.length;i++){
     var s = maoDeObra[i];
+    var u = s.unid;
+    if(u==='h'||u==='hr'||u==='hora') u='hora';
+    else if(u==='d'||u==='dia'||u==='diária'||u==='diaria') u='diaria';
+    else u='hora';
+    s.unid = u;
     html += '<div style="border:1px solid #eee;border-radius:8px;padding:10px;margin-top:8px;">'
     +'<input type="text" placeholder="Servico" value="'+s.desc+'" oninput="maoDeObra['+i+'].desc=this.value" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;margin-bottom:6px;font-size:0.9rem"/>'
     +'<div style="display:flex;gap:6px;">'
-    +'<input type="text" placeholder="Unid" value="'+s.unid+'" oninput="maoDeObra['+i+'].unid=this.value" style="width:55px;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem"/>'
-    +'<input type="number" placeholder="Qtd" value="'+(s.qtd||"")+'" oninput="maoDeObra['+i+'].qtd=parseFloat(this.value)||0;calcularOrcamento()" style="flex:1;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem"/>'
-    +'<input type="number" placeholder="R$ Unit" value="'+(s.unit||"")+'" oninput="maoDeObra['+i+'].unit=parseFloat(this.value)||0;calcularOrcamento()" style="flex:1;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem"/>'
+    +'<select onchange="maoDeObra['+i+'].unid=this.value" style="width:90px;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem;background:#fff">'
+    +'<option value="hora"'+(u==='hora'?' selected':'')+'>Hora</option>'
+    +'<option value="diaria"'+(u==='diaria'?' selected':'')+'>Diária</option>'
+    +'</select>'
+    +'<input type="text" inputmode="decimal" placeholder="Qtd" value="'+(s.qtd||"")+'" oninput="maoDeObra['+i+'].qtd=_parseDec(this.value);_atualizarTotalLinha(\'mao\','+i+');calcularOrcamento()" style="flex:1;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem"/>'
+    +'<input type="text" inputmode="decimal" placeholder="R$ Unit" value="'+(s.unit||"")+'" oninput="maoDeObra['+i+'].unit=_parseDec(this.value);_atualizarTotalLinha(\'mao\','+i+');calcularOrcamento()" style="flex:1;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem"/>'
     +'</div>'
     +'<div style="display:flex;justify-content:space-between;margin-top:6px;">'
-    +'<span style="color:#1a73e8;font-weight:bold;font-size:0.9rem">Total: R$ '+((s.qtd||0)*(s.unit||0)).toFixed(2)+'</span>'
+    +'<span id="total_mao_'+i+'" style="color:#1a73e8;font-weight:bold;font-size:0.9rem">Total: R$ '+((s.qtd||0)*(s.unit||0)).toFixed(2)+'</span>'
     +'<span onclick="maoDeObra.splice('+i+',1);renderMaoDeObra();calcularOrcamento()" style="color:red;font-size:0.8rem;cursor:pointer">remover</span>'
     +'</div></div>';
   }
@@ -655,18 +672,17 @@ function renderMaoDeObra() {
 
 function calcularOrcamento() {
   if(!document.getElementById("listaMateriais")) return;
-  renderMateriais(); renderMaoDeObra();
   var subMat=0; for(var i=0;i<materiais.length;i++) subMat+=materiais[i].qtd*materiais[i].unit;
   var subMao=0; for(var i=0;i<maoDeObra.length;i++) subMao+=maoDeObra[i].qtd*maoDeObra[i].unit;
   var taxaAdm=subMat*0.10;
-  var frete=parseFloat(document.getElementById("frete").value)||0;
-  var epi=parseFloat(document.getElementById("epi").value)||0;
-  var outros=parseFloat(document.getElementById("outros").value)||0;
+  var frete=_parseDec(document.getElementById("frete").value);
+  var epi=_parseDec(document.getElementById("epi").value);
+  var outros=_parseDec(document.getElementById("outros").value);
   var extras=frete+epi+outros;
   var base=subMat+subMao+taxaAdm+extras;
-  var margem=parseFloat(document.getElementById("margem").value)||25;
+  var margem=_parseDec(document.getElementById("margem").value)||25;
   var total=base*(1+margem/100);
-  var percEnt=parseFloat(document.getElementById("percEntrada").value)||50;
+  var percEnt=_parseDec(document.getElementById("percEntrada").value)||50;
   var entrada=total*(percEnt/100);
   var numOrc=document.getElementById("numOrc").value||"ORC-001";
   var cliente=document.getElementById("cliente").value||"";

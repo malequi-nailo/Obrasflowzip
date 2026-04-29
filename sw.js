@@ -1,4 +1,4 @@
-var CACHE = "gestaoobras-v16";
+var CACHE = "gestaoobras-v17";
 
 self.addEventListener("install", function(e){
   self.skipWaiting();
