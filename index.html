@@ -315,12 +315,18 @@ function ativarPagina(id) {
   const mapa = {'pag-inicio':'nav-inicio','pag-gestao':'nav-gestao','pag-financeiro':'nav-financeiro','pag-perfil':'nav-perfil'};
   if (mapa[id]) document.getElementById(mapa[id]).classList.add('ativo');
   window.scrollTo(0,0);
+  if (id === 'pag-inicio' && typeof atualizarDashboard === 'function') {
+    try { atualizarDashboard(); } catch(e) {}
+  }
 }
 function voltarInicio() {
   document.getElementById('conteudo').style.display = 'none';
   document.querySelectorAll('.pagina').forEach(p => p.classList.remove('ativa'));
   document.getElementById('pag-inicio').classList.add('ativa');
   document.getElementById('nav-inicio').classList.add('ativo');
+  if (typeof atualizarDashboard === 'function') {
+    try { atualizarDashboard(); } catch(e) {}
+  }
 }
 </script>
 <script>
@@ -346,13 +352,13 @@ if ('serviceWorker' in navigator) {
   if (window.caches) {
     caches.keys().then(function(keys){
       keys.forEach(function(k){
-        if (k.indexOf('gestaoobras-v15') === -1) caches.delete(k);
+        if (k.indexOf('gestaoobras-v16') === -1) caches.delete(k);
       });
     });
   }
 }
 </script>
-<script src="script.js?v=15"></script>
-<div id="versaoApp" style="position:fixed;bottom:2px;right:6px;font-size:0.6rem;color:rgba(0,0,0,0.25);pointer-events:none;z-index:9999;font-family:Inter,sans-serif">v15</div>
+<script src="script.js?v=16"></script>
+<div id="versaoApp" style="position:fixed;bottom:2px;right:6px;font-size:0.6rem;color:rgba(0,0,0,0.25);pointer-events:none;z-index:9999;font-family:Inter,sans-serif">v16</div>
 </body>
 </html>

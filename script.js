@@ -2244,6 +2244,7 @@ function adicionarReuniao() {
   salvar("reunioes",reunioes);
   renderAgenda();
   verEventosDia(data);
+  try { atualizarDashboard(); } catch(e){}
   document.getElementById("assuntoReuniao").value="";
   document.getElementById("participantesReuniao").value="";
   alert("Compromisso salvo!");
@@ -2256,6 +2257,7 @@ function removerReuniao(id) {
   reunioes=reunioes.filter(function(x){ return x.id!==id; });
   salvar("reunioes",reunioes);
   renderAgenda();
+  try { atualizarDashboard(); } catch(e){}
   if(r) verEventosDia(r.data);
 }
 
