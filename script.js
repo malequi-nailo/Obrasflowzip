@@ -2254,20 +2254,84 @@ function removerReuniao(id) {
 }
 
 function lembreteAgendaDashboard() {
-  var hoje=new Date().toISOString().split("T")[0];
-  var reunioesHoje=reunioes.filter(function(r){ return r.data===hoje; });
-  var obrasHoje=obras.filter(function(o){ return o.inicio===hoje||o.termino===hoje; });
-  if(!reunioesHoje.length&&!obrasHoje.length) return "";
-  var html='<div style="background:#fff8e1;border-radius:12px;padding:14px;margin-bottom:14px;border-left:4px solid #fb8c00">'
-    +'<div style="font-weight:bold;color:#fb8c00;margin-bottom:8px">📅 Agenda de Hoje</div>';
-  obrasHoje.forEach(function(o){
-    var tipo=o.inicio===hoje?"🚀 Inicio":"🏁 Termino";
-    html+='<div style="font-size:0.85rem;color:#444;margin-bottom:4px">🏗️ '+tipo+': <strong>'+o.nome+'</strong></div>';
+  var hoje = new Date().toISOString().split("T")[0];
+
+  // Junta tudo (reunioes + inicios/terminos de obra) em uma so lista
+  var eventos = [];
+  reunioes.forEach(function(r){
+    if (!r.data) return;
+    eventos.push({
+      data: r.data,
+      hora: r.hora || "",
+      icone: "👥",
+      titulo: r.assunto || "Reuniao",
+      sub: (r.obra ? r.obra : "") + (r.participantes ? (r.obra?" • ":"")+r.participantes : "")
+    });
   });
-  reunioesHoje.forEach(function(r){
-    html+='<div style="font-size:0.85rem;color:#444;margin-bottom:4px">👥 '+r.hora+' — <strong>'+r.assunto+'</strong>'+(r.obra?' ('+r.obra+')':"")+'</div>';
+  obras.forEach(function(o){
+    if (o.inicio) {
+      eventos.push({ data:o.inicio,  hora:"", icone:"🚀", titulo:"Inicio: "+o.nome, sub:o.cliente||"" });
+    }
+    if (o.termino) {
+      eventos.push({ data:o.termino, hora:"", icone:"🏁", titulo:"Termino: "+o.nome, sub:o.cliente||"" });
+    }
   });
-  return html+'</div>';
+
+  // So mostra eventos de hoje em diante
+  eventos = eventos.filter(function(e){ return e.data >= hoje; });
+  if (!eventos.length) return "";
+
+  // Ordena por data e hora
+  eventos.sort(function(a,b){
+    if (a.data !== b.data) return a.data.localeCompare(b.data);
+    return (a.hora||"").localeCompare(b.hora||"");
+  });
+
+  function fmtData(d){
+    var partes = d.split("-");
+    return partes[2]+"/"+partes[1];
+  }
+  function rotuloData(d){
+    if (d === hoje) return "Hoje";
+    var amanha = new Date(); amanha.setDate(amanha.getDate()+1);
+    var amanhaStr = amanha.toISOString().split("T")[0];
+    if (d === amanhaStr) return "Amanha";
+    return fmtData(d);
+  }
+
+  // Agrupa por data
+  var grupos = {};
+  eventos.forEach(function(e){
+    if (!grupos[e.data]) grupos[e.data] = [];
+    grupos[e.data].push(e);
+  });
+  var datas = Object.keys(grupos).sort();
+
+  var html = '<div style="background:#fff8e1;border-radius:12px;padding:14px;margin-bottom:14px;border-left:4px solid #fb8c00">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">'
+    + '<div style="font-weight:bold;color:#fb8c00">📅 Agenda — Proximos compromissos</div>'
+    + '<span style="background:#fb8c00;color:white;border-radius:10px;padding:2px 10px;font-size:0.72rem;font-weight:bold">'+eventos.length+'</span>'
+    + '</div>';
+
+  datas.forEach(function(d){
+    var ehHoje = (d === hoje);
+    var corBloco = ehHoje ? "#fff3cd" : "#ffffff";
+    var corTexto = ehHoje ? "#fb8c00" : "#1a73e8";
+    html += '<div style="background:'+corBloco+';border-radius:8px;padding:8px 10px;margin-bottom:6px;border:1px solid #fde68a">'
+         +  '<div style="font-size:0.75rem;font-weight:bold;color:'+corTexto+';margin-bottom:4px">'+rotuloData(d)+(ehHoje?" • HOJE":"")+'</div>';
+    grupos[d].forEach(function(e){
+      html += '<div style="font-size:0.85rem;color:#444;margin:3px 0;display:flex;gap:6px;align-items:flex-start">'
+           +  '<span>'+e.icone+'</span>'
+           +  '<div style="flex:1">'
+           +  (e.hora ? '<strong>'+e.hora+'</strong> — ' : '')
+           +  '<strong>'+e.titulo+'</strong>'
+           +  (e.sub ? '<div style="font-size:0.75rem;color:#888">'+e.sub+'</div>' : '')
+           +  '</div></div>';
+    });
+    html += '</div>';
+  });
+
+  return html + '</div>';
 }
 
 // ====== SISTEMA DE PONTO ======
