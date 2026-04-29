@@ -1573,8 +1573,38 @@ function telaRegistros() {
 
 // Garante que registros ja existentes (so com dias) recebam os dados
 // do cliente, do orcamento e da obra a partir das outras colecoes.
+// Tambem cria registros para obras antigas que nunca foram registradas.
 function sincronizarDadosRegistros() {
   var alterou = false;
+
+  // 1) Cria registros para obras existentes que ainda nao tem um
+  (obras||[]).forEach(function(ob){
+    if (!ob.orc) return;
+    var existe = registros.findIndex(function(r){ return r.orc === ob.orc; });
+    if (existe < 0) {
+      var c = clientes.find(function(x){ return x.nome === ob.cliente; });
+      var oOrc = (orcamentos||[]).find(function(o){ return o.numOrc === ob.orc; });
+      if (!oOrc) {
+        for (var ci=0; ci<clientes.length && !oOrc; ci++) {
+          var orcs = clientes[ci].orcamentos || [];
+          oOrc = orcs.find(function(o){ return o.numOrc === ob.orc; });
+        }
+      }
+      registros.push({
+        cliente: ob.cliente,
+        orc: ob.orc,
+        clienteData: c
+          ? { nome:c.nome, doc:c.doc||"", tel:c.tel||"", end:c.end||"", email:c.email||"" }
+          : { nome:ob.cliente, doc:"", tel:"", end:"", email:"" },
+        orcamento: oOrc ? JSON.parse(JSON.stringify(oOrc)) : null,
+        obra: JSON.parse(JSON.stringify(ob)),
+        dias: []
+      });
+      alterou = true;
+    }
+  });
+
+  // 2) Completa dados faltantes em registros ja existentes
   registros.forEach(function(r){
     if (!r.clienteData) {
       var c = clientes.find(function(x){ return x.nome === r.cliente; });
