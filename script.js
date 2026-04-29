@@ -1023,15 +1023,31 @@ function gerarPDF() {
   var total    = base*(1+margem/100);
   var entrada  = total*(percEnt/100);
   var hoje     = new Date().toLocaleDateString("pt-BR");
+
+  // Valores que NAO sao mostrados ao cliente sao embutidos na mao de obra:
+  // Taxa Administrativa (10%), Extras (frete/EPI/outros) e Margem de Lucro
+  var lucro         = total - base;
+  var ocultos       = o.taxaAdm + o.extras + lucro;
+  var subMaoExibido = o.subMao + ocultos;
+  var multiplicador = (o.subMao > 0) ? (subMaoExibido / o.subMao) : 1;
+
   var linhasMat="";
   for(var i=0;i<materiais.length;i++){
     var m=materiais[i];
     if(m.desc) linhasMat+='<tr><td>'+m.desc+'</td><td style="text-align:center">'+m.unid+'</td><td style="text-align:center">'+m.qtd+'</td><td style="text-align:right">R$ '+m.unit.toFixed(2)+'</td><td style="text-align:right">R$ '+(m.qtd*m.unit).toFixed(2)+'</td></tr>';
   }
   var linhasMao="";
-  for(var i=0;i<maoDeObra.length;i++){
-    var s=maoDeObra[i];
-    if(s.desc) linhasMao+='<tr><td>'+s.desc+'</td><td style="text-align:center">'+s.unid+'</td><td style="text-align:center">'+s.qtd+'</td><td style="text-align:right">R$ '+s.unit.toFixed(2)+'</td><td style="text-align:right">R$ '+(s.qtd*s.unit).toFixed(2)+'</td></tr>';
+  if (o.subMao > 0) {
+    for(var i=0;i<maoDeObra.length;i++){
+      var s=maoDeObra[i];
+      if(s.desc) {
+        var unitAj  = s.unit * multiplicador;
+        var totalAj = s.qtd  * unitAj;
+        linhasMao+='<tr><td>'+s.desc+'</td><td style="text-align:center">'+s.unid+'</td><td style="text-align:center">'+s.qtd+'</td><td style="text-align:right">R$ '+unitAj.toFixed(2)+'</td><td style="text-align:right">R$ '+totalAj.toFixed(2)+'</td></tr>';
+      }
+    }
+  } else if (ocultos > 0) {
+    linhasMao+='<tr><td>Mao de obra e servicos</td><td style="text-align:center">vb</td><td style="text-align:center">1</td><td style="text-align:right">R$ '+ocultos.toFixed(2)+'</td><td style="text-align:right">R$ '+ocultos.toFixed(2)+'</td></tr>';
   }
   var html='<!DOCTYPE html><html><head><meta charset="UTF-8"/><title>Proposta '+numOrc+'</title>'
   +'<style>*{box-sizing:border-box;margin:0;padding:0;font-family:Arial,sans-serif}body{padding:24px;color:#222;font-size:0.85rem}.topo{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #1a73e8;padding-bottom:12px;margin-bottom:16px}.empresa{font-size:1.3rem;font-weight:bold;color:#1a73e8}.subtitulo{font-size:0.8rem;color:#555}.titulo-proposta{text-align:center;font-size:1.1rem;font-weight:bold;background:#1a73e8;color:white;padding:8px;margin-bottom:16px}.secao{background:#1a73e8;color:white;padding:6px 10px;font-weight:bold;margin:14px 0 6px 0;font-size:0.85rem}.bloco{border:1px solid #ddd;padding:10px;margin-bottom:4px}.linha{display:flex;gap:20px;margin-bottom:4px}.campo label{font-size:0.75rem;color:#888}.campo p{font-weight:bold;border-bottom:1px solid #ddd;min-width:150px;padding-bottom:2px}table{width:100%;border-collapse:collapse;margin-bottom:4px}th{background:#1a73e8;color:white;padding:7px;text-align:left;font-size:0.8rem}td{padding:6px 7px;border-bottom:1px solid #eee;font-size:0.8rem}.subtotal td{background:#e8f0fe;font-weight:bold}.opcao1 td{background:#1a73e8;color:white;font-weight:bold;padding:8px}.opcao2 td{background:#e8f0fe;font-weight:bold;padding:8px}.cond{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.cond div{border:1px solid #ddd;padding:8px}.cond label{font-size:0.75rem;color:#888;display:block}.cond p{font-weight:bold}.obs{border:1px solid #ddd;padding:10px;font-size:0.8rem;color:#555;margin-bottom:12px}.assinatura{display:flex;justify-content:space-between;margin-top:20px}.assinatura div{text-align:center;width:45%}.assinatura .linha-ass{border-top:1px solid #333;margin-bottom:6px}.rodape{text-align:center;font-size:0.75rem;color:#888;margin-top:16px;border-top:1px solid #eee;padding-top:8px}@media print{.btn-print{display:none}}</style></head><body>'
@@ -1039,9 +1055,9 @@ function gerarPDF() {
   +'<div class="titulo-proposta">PROPOSTA COMERCIAL — SERVICOS ELETRICOS</div>'
   +'<div class="secao">DADOS DO CLIENTE</div><div class="bloco"><div class="linha"><div class="campo"><label>Cliente/Empresa</label><p>'+cliente+'</p></div><div class="campo"><label>Endereco da Obra</label><p>'+endereco+'</p></div></div></div>'
   +'<div class="secao">DESCRICAO DO SERVICO</div><div class="bloco"><p style="font-size:0.85rem">'+(descServ||"—")+'</p></div>'
-  +'<div class="secao">MATERIAIS</div><table><tr><th>Descricao</th><th style="text-align:center">Unid.</th><th style="text-align:center">Qtd.</th><th style="text-align:right">Unit. (R$)</th><th style="text-align:right">Total (R$)</th></tr>'+linhasMat+'<tr class="subtotal"><td colspan="4">SUBTOTAL — MATERIAIS</td><td style="text-align:right">R$ '+o.subMat.toFixed(2)+'</td></tr><tr class="subtotal"><td colspan="4">Taxa Adm. (10%)</td><td style="text-align:right">R$ '+o.taxaAdm.toFixed(2)+'</td></tr></table>'
-  +'<div class="secao">MAO DE OBRA</div><table><tr><th>Descricao</th><th style="text-align:center">Unid.</th><th style="text-align:center">Qtd.</th><th style="text-align:right">Unit. (R$)</th><th style="text-align:right">Total (R$)</th></tr>'+linhasMao+'<tr class="subtotal"><td colspan="4">SUBTOTAL — MAO DE OBRA</td><td style="text-align:right">R$ '+o.subMao.toFixed(2)+'</td></tr></table>'
-  +'<div class="secao">OPCOES DE CONTRATACAO</div><table><tr><th>Opcao</th><th>Incluso</th><th style="text-align:right">Valor (R$)</th></tr><tr class="opcao1"><td>OPCAO 1 — COM MATERIAIS</td><td>Materiais + Mao de obra</td><td style="text-align:right">R$ '+total.toFixed(2)+'</td></tr><tr class="opcao2"><td>OPCAO 2 — SO MAO DE OBRA</td><td>Cliente fornece material</td><td style="text-align:right">R$ '+o.subMao.toFixed(2)+'</td></tr></table>'
+  +'<div class="secao">MATERIAIS</div><table><tr><th>Descricao</th><th style="text-align:center">Unid.</th><th style="text-align:center">Qtd.</th><th style="text-align:right">Unit. (R$)</th><th style="text-align:right">Total (R$)</th></tr>'+linhasMat+'<tr class="subtotal"><td colspan="4">SUBTOTAL — MATERIAIS</td><td style="text-align:right">R$ '+o.subMat.toFixed(2)+'</td></tr></table>'
+  +'<div class="secao">MAO DE OBRA</div><table><tr><th>Descricao</th><th style="text-align:center">Unid.</th><th style="text-align:center">Qtd.</th><th style="text-align:right">Unit. (R$)</th><th style="text-align:right">Total (R$)</th></tr>'+linhasMao+'<tr class="subtotal"><td colspan="4">SUBTOTAL — MAO DE OBRA</td><td style="text-align:right">R$ '+subMaoExibido.toFixed(2)+'</td></tr></table>'
+  +'<div class="secao">OPCOES DE CONTRATACAO</div><table><tr><th>Opcao</th><th>Incluso</th><th style="text-align:right">Valor (R$)</th></tr><tr class="opcao1"><td>OPCAO 1 — COM MATERIAIS</td><td>Materiais + Mao de obra</td><td style="text-align:right">R$ '+total.toFixed(2)+'</td></tr><tr class="opcao2"><td>OPCAO 2 — SO MAO DE OBRA</td><td>Cliente fornece material</td><td style="text-align:right">R$ '+subMaoExibido.toFixed(2)+'</td></tr></table>'
   +'<div class="secao">CONDICOES COMERCIAIS</div><div class="cond"><div><label>Pagamento</label><p>'+percEnt+'% entrada + restante na conclusao</p></div><div><label>Entrada</label><p>R$ '+entrada.toFixed(2)+'</p></div><div><label>Prazo</label><p>'+prazo+'</p></div><div><label>Garantia</label><p>'+garantia+'</p></div><div><label>Validade</label><p>15 dias</p></div><div><label>Normas</label><p>NR-10 | NR-12 | ABNT NBR 5410</p></div></div>'
   +'<div class="secao">OBSERVACOES</div><div class="obs">• Este orcamento nao inclui obras civis ou servicos nao descritos acima.<br/>• Eventuais alteracoes no escopo serao objeto de aditivo contratual.</div>'
   +'<div class="assinatura"><div><div class="linha-ass"></div><p>A.D.C. Instalacoes — Responsavel Tecnico</p></div><div><div class="linha-ass"></div><p>Cliente / Contratante</p><p style="margin-top:6px;font-size:0.8rem;color:#888">Data: ___/___/______</p></div></div>'
@@ -1555,40 +1571,195 @@ function telaRegistros() {
   +'<div id="listaRegistros"></div>';
 }
 
+// Garante que registros ja existentes (so com dias) recebam os dados
+// do cliente, do orcamento e da obra a partir das outras colecoes.
+function sincronizarDadosRegistros() {
+  var alterou = false;
+  registros.forEach(function(r){
+    if (!r.clienteData) {
+      var c = clientes.find(function(x){ return x.nome === r.cliente; });
+      if (c) {
+        r.clienteData = { nome:c.nome, doc:c.doc||"", tel:c.tel||"", end:c.end||"", email:c.email||"" };
+        alterou = true;
+      } else {
+        r.clienteData = { nome:r.cliente, doc:"", tel:"", end:"", email:"" };
+        alterou = true;
+      }
+    }
+    if (!r.orcamento) {
+      var oOrc = (orcamentos||[]).find(function(o){ return o.numOrc === r.orc; });
+      if (!oOrc) {
+        for (var ci=0; ci<clientes.length && !oOrc; ci++) {
+          var orcs = clientes[ci].orcamentos || [];
+          oOrc = orcs.find(function(o){ return o.numOrc === r.orc; });
+        }
+      }
+      if (oOrc) { r.orcamento = JSON.parse(JSON.stringify(oOrc)); alterou = true; }
+    }
+    if (!r.obra) {
+      var ob = (obras||[]).find(function(x){ return x.orc === r.orc; });
+      if (ob) { r.obra = JSON.parse(JSON.stringify(ob)); alterou = true; }
+    }
+    if (!r.dias) { r.dias = []; alterou = true; }
+  });
+  if (alterou) salvar("registros", registros);
+}
+
 function renderRegistros() {
   var el=document.getElementById("listaRegistros");
   if(!el) return;
+  sincronizarDadosRegistros();
   var busca=(document.getElementById("buscaRegistro")?document.getElementById("buscaRegistro").value:"").toLowerCase();
   var lista=registros.filter(function(r){ return r.orc.toLowerCase().includes(busca)||r.cliente.toLowerCase().includes(busca); });
   if(!lista.length){el.innerHTML='<p style="color:#aaa;padding:12px">Nenhum registro encontrado.</p>';return;}
   var html="";
   lista.forEach(function(r){
-    html+='<div style="background:white;border-radius:12px;padding:16px;box-shadow:0 2px 8px rgba(0,0,0,0.08);margin-bottom:14px;border-left:4px solid #1a73e8">'
+    var idxReg = registros.indexOf(r);
+    var qtdDias = r.dias ? r.dias.length : 0;
+    var temCli = !!r.clienteData;
+    var temOrc = !!r.orcamento;
+    var temObra = !!r.obra;
+
+    html+='<div style="background:white;border-radius:14px;padding:16px;box-shadow:0 2px 8px rgba(0,0,0,0.08);margin-bottom:14px;border-left:4px solid #1a73e8">'
       +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">'
       +'<div>'
-      +'<div style="font-weight:bold;font-size:1rem;color:#1a73e8">📁 '+r.orc+'</div>'
-      +'<div style="font-size:0.82rem;color:#888">👤 '+r.cliente+' | '+r.dias.length+' dia(s)</div>'
+      +'<div style="font-weight:bold;font-size:1.05rem;color:#1a73e8">📁 '+r.cliente+'</div>'
+      +'<div style="font-size:0.78rem;color:#888">📋 '+r.orc+(r.obra && r.obra.nome ? ' • '+r.obra.nome : '')+'</div>'
       +'</div>'
-      +'<span style="background:#e8f0fe;color:#1a73e8;border-radius:10px;padding:4px 10px;font-size:0.78rem;font-weight:bold">'+r.dias.length+' dias</span>'
-      +'</div>';
-    var diasOrdenados=r.dias.slice().sort(function(a,b){ return b.data.localeCompare(a.data); });
-    diasOrdenados.forEach(function(d){
-      var dataFmt=d.data.split("-").reverse().join("/");
-      var cor=d.fechado?"#43a047":"#fb8c00";
-      html+='<div style="border-top:1px solid #f0f0f0;padding:10px 0">'
-        +'<div style="display:flex;justify-content:space-between;margin-bottom:6px">'
-        +'<span style="background:#e8f0fe;color:#1a73e8;border-radius:8px;padding:3px 10px;font-size:0.8rem;font-weight:bold">📅 '+dataFmt+'</span>'
-        +'<span style="background:'+cor+';color:white;border-radius:8px;padding:2px 8px;font-size:0.75rem">'+(d.fechado?"✅ Fechado":"🔄 Aberto")+'</span>'
-        +'</div>'
-        +(d.texto?'<p style="font-size:0.85rem;color:#444;margin-bottom:8px;line-height:1.5">'+d.texto+'</p>':'<p style="font-size:0.8rem;color:#aaa">Sem anotacoes.</p>')
-        +(d.fotos&&d.fotos.length
-          ?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'+d.fotos.map(function(f){ return '<img src="'+f+'" onclick="abrirFotoZoom(\''+f+'\')" style="width:70px;height:70px;object-fit:cover;border-radius:8px;cursor:pointer;border:2px solid #ddd"/>'; }).join('')+'</div>'
-          :'')
+      +'<span style="background:#e8f0fe;color:#1a73e8;border-radius:10px;padding:4px 10px;font-size:0.78rem;font-weight:bold">'+qtdDias+' dia(s)</span>'
+      +'</div>'
+      +'<div style="display:flex;flex-direction:column;gap:6px">';
+
+    if (temCli) {
+      html+='<div onclick="abrirArquivoRegistro('+idxReg+',\'cliente\')" style="display:flex;align-items:center;gap:10px;padding:10px;background:#f8fafc;border-radius:8px;cursor:pointer;border:1px solid #e2e8f0">'
+        +'<span style="font-size:1.2rem">📄</span>'
+        +'<div style="flex:1"><div style="font-weight:bold;font-size:0.88rem;color:#1F2937">Dados do Cliente</div><div style="font-size:0.74rem;color:#888">'+(r.clienteData.nome||r.cliente)+'</div></div>'
+        +'<span style="color:#1a73e8;font-size:0.78rem;font-weight:bold">Abrir →</span>'
         +'</div>';
-    });
-    html+='</div>';
+    }
+    if (temObra) {
+      html+='<div onclick="abrirArquivoRegistro('+idxReg+',\'obra\')" style="display:flex;align-items:center;gap:10px;padding:10px;background:#f8fafc;border-radius:8px;cursor:pointer;border:1px solid #e2e8f0">'
+        +'<span style="font-size:1.2rem">📄</span>'
+        +'<div style="flex:1"><div style="font-weight:bold;font-size:0.88rem;color:#1F2937">Dados da Obra</div><div style="font-size:0.74rem;color:#888">'+(r.obra.nome||"—")+'</div></div>'
+        +'<span style="color:#1a73e8;font-size:0.78rem;font-weight:bold">Abrir →</span>'
+        +'</div>';
+    }
+    if (temOrc) {
+      var totalOrc = r.orcamento.total || r.orcamento.valorTotal || 0;
+      html+='<div onclick="abrirArquivoRegistro('+idxReg+',\'orcamento\')" style="display:flex;align-items:center;gap:10px;padding:10px;background:#f8fafc;border-radius:8px;cursor:pointer;border:1px solid #e2e8f0">'
+        +'<span style="font-size:1.2rem">📄</span>'
+        +'<div style="flex:1"><div style="font-weight:bold;font-size:0.88rem;color:#1F2937">Orçamento</div><div style="font-size:0.74rem;color:#888">'+r.orc+(totalOrc?' • R$ '+parseFloat(totalOrc).toFixed(2):'')+'</div></div>'
+        +'<span style="color:#1a73e8;font-size:0.78rem;font-weight:bold">Abrir →</span>'
+        +'</div>';
+    }
+    html+='<div onclick="abrirArquivoRegistro('+idxReg+',\'diario\')" style="display:flex;align-items:center;gap:10px;padding:10px;background:#fff8e1;border-radius:8px;cursor:pointer;border:1px solid #fde68a">'
+      +'<span style="font-size:1.2rem">📁</span>'
+      +'<div style="flex:1"><div style="font-weight:bold;font-size:0.88rem;color:#1F2937">Diário de Obras</div><div style="font-size:0.74rem;color:#888">'+qtdDias+' dia(s) registrados</div></div>'
+      +'<span style="color:#fb8c00;font-size:0.78rem;font-weight:bold">Abrir →</span>'
+      +'</div>';
+
+    html+='</div></div>';
   });
   el.innerHTML=html;
+}
+
+function _linhaRegistro(rotulo, valor) {
+  return '<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;background:#f8fafc;border-radius:6px;font-size:0.85rem;margin-bottom:4px">'
+    +'<span style="color:#666">'+rotulo+'</span>'
+    +'<span style="font-weight:bold;color:#1F2937;text-align:right">'+(valor||"—")+'</span>'
+    +'</div>';
+}
+
+function _labelStatusObra(s) {
+  var labels = { aguardando:"⏳ Aguardando", andamento:"🔄 Em Andamento", concluida:"✅ Concluída", cancelada:"❌ Cancelada" };
+  return labels[s]||s||"—";
+}
+
+function abrirArquivoRegistro(idxRegistro, tipo) {
+  var r = registros[idxRegistro];
+  if (!r) return;
+  var titulo = "", conteudo = "";
+
+  if (tipo === "cliente") {
+    var c = r.clienteData || { nome:r.cliente };
+    titulo  = "📄 Dados do Cliente";
+    conteudo = _linhaRegistro("Nome", c.nome)
+             + _linhaRegistro("Documento (CPF/CNPJ)", c.doc)
+             + _linhaRegistro("Telefone", c.tel)
+             + _linhaRegistro("E-mail", c.email)
+             + _linhaRegistro("Endereço", c.end);
+  }
+  else if (tipo === "obra") {
+    var o = r.obra || {};
+    titulo  = "📄 Dados da Obra";
+    conteudo = _linhaRegistro("Nome da Obra", o.nome)
+             + _linhaRegistro("Cliente", o.cliente)
+             + _linhaRegistro("Orçamento Vinculado", o.orc)
+             + _linhaRegistro("Valor do Contrato", "R$ "+parseFloat(o.valorContrato||0).toFixed(2))
+             + _linhaRegistro("Início", o.inicio?o.inicio.split("-").reverse().join("/"):"—")
+             + _linhaRegistro("Término Previsto", o.termino?o.termino.split("-").reverse().join("/"):"—")
+             + _linhaRegistro("Status", _labelStatusObra(o.status))
+             + (o.valorFinal>0 ? _linhaRegistro("Valor Final Recebido", "R$ "+parseFloat(o.valorFinal).toFixed(2)) : "");
+  }
+  else if (tipo === "orcamento") {
+    var o = r.orcamento || {};
+    titulo = "📄 Orçamento "+(o.numOrc||r.orc);
+    var matsHtml = (o.materiais||[]).filter(function(m){return m.desc;}).map(function(m){
+      return '<tr><td style="padding:4px 6px;border-bottom:1px solid #eee">'+m.desc+'</td><td style="text-align:center">'+m.unid+'</td><td style="text-align:center">'+m.qtd+'</td><td style="text-align:right">R$ '+parseFloat(m.unit||0).toFixed(2)+'</td><td style="text-align:right">R$ '+((m.qtd||0)*(m.unit||0)).toFixed(2)+'</td></tr>';
+    }).join("");
+    var maoHtml = (o.maoDeObra||[]).filter(function(m){return m.desc;}).map(function(m){
+      return '<tr><td style="padding:4px 6px;border-bottom:1px solid #eee">'+m.desc+'</td><td style="text-align:center">'+m.unid+'</td><td style="text-align:center">'+m.qtd+'</td><td style="text-align:right">R$ '+parseFloat(m.unit||0).toFixed(2)+'</td><td style="text-align:right">R$ '+((m.qtd||0)*(m.unit||0)).toFixed(2)+'</td></tr>';
+    }).join("");
+    var thead = '<tr style="background:#e8f0fe"><th style="padding:4px 6px;text-align:left">Descrição</th><th>Un</th><th>Qtd</th><th style="text-align:right">Unit.</th><th style="text-align:right">Total</th></tr>';
+    conteudo = _linhaRegistro("Nº do Orçamento", o.numOrc||r.orc)
+             + _linhaRegistro("Cliente", o.cliente||r.cliente)
+             + _linhaRegistro("Endereço", o.endereco)
+             + _linhaRegistro("Descrição", o.descServ)
+             + (matsHtml ? '<div style="margin-top:10px"><div style="font-weight:bold;color:#1a73e8;margin-bottom:4px">Materiais</div><table style="width:100%;border-collapse:collapse;font-size:0.78rem">'+thead+matsHtml+'</table></div>' : '')
+             + (maoHtml  ? '<div style="margin-top:10px"><div style="font-weight:bold;color:#1a73e8;margin-bottom:4px">Mão de Obra</div><table style="width:100%;border-collapse:collapse;font-size:0.78rem">'+thead+maoHtml+'</table></div>' : '')
+             + '<div style="margin-top:10px;background:#f0f9ff;padding:10px;border-radius:8px">'
+               + _linhaRegistro("Subtotal Materiais", "R$ "+parseFloat(o.subMat||0).toFixed(2))
+               + _linhaRegistro("Subtotal Mão de Obra", "R$ "+parseFloat(o.subMao||0).toFixed(2))
+               + _linhaRegistro("Taxa Adm.", "R$ "+parseFloat(o.taxaAdm||0).toFixed(2))
+               + _linhaRegistro("Extras", "R$ "+parseFloat(o.extras||0).toFixed(2))
+               + _linhaRegistro("Margem", (o.margem||0)+"%")
+               + _linhaRegistro("VALOR TOTAL", "R$ "+parseFloat(o.total||o.valorTotal||0).toFixed(2))
+             + '</div>';
+  }
+  else if (tipo === "diario") {
+    titulo = "📁 Diário de Obras";
+    var dias = (r.dias||[]).slice().sort(function(a,b){ return b.data.localeCompare(a.data); });
+    if (!dias.length) {
+      conteudo = '<p style="color:#aaa;padding:12px;text-align:center">Nenhum dia registrado ainda.</p>';
+    } else {
+      conteudo = dias.map(function(d){
+        var dataFmt=d.data.split("-").reverse().join("/");
+        var cor=d.fechado?"#43a047":"#fb8c00";
+        return '<div style="border:1px solid #f0f0f0;border-radius:8px;padding:10px;margin-bottom:8px">'
+          +'<div style="display:flex;justify-content:space-between;margin-bottom:6px">'
+          +'<span style="background:#e8f0fe;color:#1a73e8;border-radius:8px;padding:3px 10px;font-size:0.8rem;font-weight:bold">📅 '+dataFmt+'</span>'
+          +'<span style="background:'+cor+';color:white;border-radius:8px;padding:2px 8px;font-size:0.75rem">'+(d.fechado?"✅ Fechado":"🔄 Aberto")+'</span>'
+          +'</div>'
+          +(d.texto?'<p style="font-size:0.85rem;color:#444;margin-bottom:8px;line-height:1.5">'+d.texto+'</p>':'<p style="font-size:0.8rem;color:#aaa">Sem anotações.</p>')
+          +(d.fotos&&d.fotos.length
+            ?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'+d.fotos.map(function(f){ return '<img src="'+f+'" onclick="abrirFotoZoom(\''+f+'\')" style="width:70px;height:70px;object-fit:cover;border-radius:8px;cursor:pointer;border:2px solid #ddd"/>'; }).join('')+'</div>'
+            :'')
+          +'</div>';
+      }).join("");
+    }
+  }
+
+  var overlay = document.createElement("div");
+  overlay.style = "position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px";
+  overlay.innerHTML = '<div style="background:white;border-radius:14px;max-width:620px;width:100%;max-height:90vh;overflow-y:auto;padding:18px">'
+    +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;border-bottom:2px solid #e8f0fe;padding-bottom:10px">'
+    +'<h3 style="margin:0;font-size:1.05rem;color:#1a73e8">'+titulo+'</h3>'
+    +'<button onclick="this.closest(\'div[style*=fixed]\').remove()" style="background:#fce8e6;color:#e53935;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:bold">✕</button>'
+    +'</div>'
+    +'<div>'+conteudo+'</div>'
+    +'</div>';
+  overlay.addEventListener("click", function(e){ if (e.target === overlay) overlay.remove(); });
+  document.body.appendChild(overlay);
 }
 
 function abrirFotoZoom(src) {
@@ -1708,15 +1879,40 @@ function adicionarObra() {
   if (oOrc) {
     custoOrcado = parseFloat(oOrc.custoTotal || oOrc.custoObra || oOrc.base || 0) || 0;
   }
-  obras.push({
+  var novaObra = {
     id: Date.now(),
     nome:nome, cliente:cliente, orc:orc,
     valorContrato:valor, inicio:inicio,
     termino:termino, status:status,
     valorFinal:0, totalCustos:0,
     custoOrcado: custoOrcado
-  });
+  };
+  obras.push(novaObra);
   salvar("obras", obras);
+
+  // Cria/atualiza registro da obra (pasta do cliente) com dados do
+  // cliente, orcamento e da obra, mantendo dias de diario existentes.
+  var clienteData = clientes.find(function(c){ return c.nome === cliente; }) || { nome: cliente };
+  var idxR = registros.findIndex(function(r){ return r.orc === orc; });
+  var diasExistentes = (idxR >= 0 && registros[idxR].dias) ? registros[idxR].dias : [];
+  var registroAtualizado = {
+    cliente: cliente,
+    orc: orc,
+    clienteData: {
+      nome:  clienteData.nome  || cliente,
+      doc:   clienteData.doc   || "",
+      tel:   clienteData.tel   || "",
+      end:   clienteData.end   || "",
+      email: clienteData.email || ""
+    },
+    orcamento: oOrc ? JSON.parse(JSON.stringify(oOrc)) : null,
+    obra: JSON.parse(JSON.stringify(novaObra)),
+    dias: diasExistentes
+  };
+  if (idxR >= 0) registros[idxR] = registroAtualizado;
+  else           registros.push(registroAtualizado);
+  salvar("registros", registros);
+
   renderObras();
   atualizarDashboard();
   document.getElementById("nomeObra").value="";
