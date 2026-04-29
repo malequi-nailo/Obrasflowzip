@@ -23,6 +23,7 @@ var diario          = [];
 var registros       = [];
 var reunioes        = [];
 var orcamentos      = [];
+var configSocios    = {nomeSocio1:"",nomeSocio2:"",proLabore1:2000,proLabore2:2000,percLucro1:50};
 var paginaAnterior  = null;
 
 function salvar(chave, dados) {
@@ -33,7 +34,7 @@ function salvar(chave, dados) {
 }
 
 function carregarTodosDados(callback) {
-  var chaves = ["custos","clientes","tabelaMateriais","funcionarios","obras","usuariosApp","lancamentos","diario","registros","reunioes","orcamentos"];
+  var chaves = ["custos","clientes","tabelaMateriais","funcionarios","obras","usuariosApp","lancamentos","diario","registros","reunioes","orcamentos","configSocios"];
   var total = chaves.length, concluidos = 0;
   chaves.forEach(function(chave){
     db.collection("dados").doc(chave).get()
@@ -989,12 +990,17 @@ function telaProlabore() {
   +'<p>Folha: <strong style="color:red">R$ '+totalFolha.toFixed(2)+'</strong></p>'
   +'<p>Outras Saidas: <strong style="color:red">R$ '+outras.toFixed(2)+'</strong></p>'
   +'</div>';
+  if(!configSocios || typeof configSocios !== "object") configSocios = {nomeSocio1:"",nomeSocio2:"",proLabore1:2000,proLabore2:2000,percLucro1:50};
+  var cs = configSocios;
   if(!somenteLeitura){
     html += '<div class="card">'
-    +'<h3>Socios</h3>'
-    +'<label>Nome do Socio 1</label><input type="text" id="socio1" placeholder="Ex: Joao"/>'
-    +'<label>Nome do Socio 2</label><input type="text" id="socio2" placeholder="Ex: Pedro"/>'
-    +'<label>Participacao do Socio 1 (%)</label><input type="number" id="percSocio1" placeholder="Ex: 60"/>'
+    +'<h3>Configuracao dos Socios</h3>'
+    +'<label>Nome do Socio 1</label><input type="text" id="socio1" placeholder="Ex: Joao" value="'+(cs.nomeSocio1||"")+'"/>'
+    +'<label>Pro-labore do Socio 1 (R$)</label><input type="text" inputmode="decimal" id="proLabore1" placeholder="2000" value="'+(cs.proLabore1||"")+'"/>'
+    +'<label>Nome do Socio 2</label><input type="text" id="socio2" placeholder="Ex: Pedro" value="'+(cs.nomeSocio2||"")+'"/>'
+    +'<label>Pro-labore do Socio 2 (R$)</label><input type="text" inputmode="decimal" id="proLabore2" placeholder="2000" value="'+(cs.proLabore2||"")+'"/>'
+    +'<label>Participacao do Socio 1 no Lucro (%)</label><input type="text" inputmode="decimal" id="percSocio1" placeholder="50" value="'+(cs.percLucro1!=null?cs.percLucro1:50)+'"/>'
+    +'<p style="font-size:0.78rem;color:#666;margin-top:6px">A sobra é dividida igualmente até completar o pró-labore de cada sócio. O que sobrar depois é distribuído como lucro pelos percentuais acima.</p>'
     +'<button onclick="calcularProlabore()">Calcular Lucro e Pro-labore</button>'
     +'</div>';
   }
@@ -1015,12 +1021,28 @@ function calcularProlabore() {
   for(var i=0;i<funcionarios.length;i++) totalFolha+=funcionarios[i].custoTotal;
   totalFolha+=folhaLanc;
   var outras=saidas-totalCustosP; if(outras<0) outras=0;
-  var lucro=entradas-(totalCustosP+totalFolha+outras);
+  var sobra=entradas-(totalCustosP+totalFolha+outras);
   var s1=document.getElementById("socio1").value||"Socio 1";
   var s2=document.getElementById("socio2").value||"Socio 2";
-  var p1=parseFloat(document.getElementById("percSocio1").value)||50;
+  var pl1=_parseDec(document.getElementById("proLabore1").value);
+  var pl2=_parseDec(document.getElementById("proLabore2").value);
+  var p1=_parseDec(document.getElementById("percSocio1").value); if(!p1&&p1!==0) p1=50;
   var p2=100-p1;
-  var cor=lucro>=0?"#1a73e8":"red";
+  configSocios={nomeSocio1:s1,nomeSocio2:s2,proLabore1:pl1,proLabore2:pl2,percLucro1:p1};
+  salvar("configSocios",configSocios);
+  var pro1=0,pro2=0,lucro=0;
+  if(sobra>0){
+    var metade=sobra/2;
+    pro1=Math.min(metade,pl1);
+    pro2=Math.min(metade,pl2);
+    lucro=sobra-pro1-pro2;
+    if(lucro<0) lucro=0;
+  }
+  var luc1=lucro*p1/100;
+  var luc2=lucro*p2/100;
+  var totalS1=pro1+luc1;
+  var totalS2=pro2+luc2;
+  var corSobra=sobra>=0?"#1a73e8":"red";
   document.getElementById("resultadoProlabore").innerHTML=
     '<div class="card resultado">'
     +'<h3>Resultado</h3>'
@@ -1028,13 +1050,23 @@ function calcularProlabore() {
     +'<p style="color:red"><strong>(-) Custos:</strong> R$ '+totalCustosP.toFixed(2)+'</p>'
     +'<p style="color:red"><strong>(-) Folha:</strong> R$ '+totalFolha.toFixed(2)+'</p>'
     +'<p style="color:red"><strong>(-) Outras Saidas:</strong> R$ '+outras.toFixed(2)+'</p><hr/>'
-    +'<p style="fron-size:1.2rem;color:'+cor+'"><strong>Lucro Liquido: R$ '+lucro.toFixed(2)+'</strong> </p>'
-    +'<hr/><h3>Pro-labore</h3>'
-    +'<div style="background:#f0f7ff;border-radius:8px;padding:12px;margin-top:10px">'
-    +'<p><strong>'+s1+' ('+p1+'%): </strong> <span style="color:#1a73e8;font- weight:bold;font-size:1.1rem">R$ '+(lucro*p1/100).toFixed(2)+'</span></p>'
-    +'<p style="margin-top:10px"><strong>'+s2+' ('+p2+'%):</strong> <span style="color:#1a73e8;font-weight:bold;font-size:1.1rem">R$ '+(lucro*p2/100).toFixed(2)+'</span></p>'
-    +'</div></div>';
-
+    +'<p style="font-size:1.1rem;color:'+corSobra+'"><strong>Sobra para distribuir: R$ '+sobra.toFixed(2)+'</strong></p>'
+    +'</div>'
+    +'<div class="card resultado" style="background:#f0f7ff">'
+    +'<h3>Pro-labore (até R$ '+(pl1+pl2).toFixed(2)+' total)</h3>'
+    +'<p><strong>'+s1+':</strong> <span style="color:#1a73e8;font-weight:bold">R$ '+pro1.toFixed(2)+'</span> <span style="font-size:0.78rem;color:#888">(limite R$ '+pl1.toFixed(2)+')</span></p>'
+    +'<p style="margin-top:6px"><strong>'+s2+':</strong> <span style="color:#1a73e8;font-weight:bold">R$ '+pro2.toFixed(2)+'</span> <span style="font-size:0.78rem;color:#888">(limite R$ '+pl2.toFixed(2)+')</span></p>'
+    +'</div>'
+    +'<div class="card resultado" style="background:#e8f5e9">'
+    +'<h3>Lucro distribuído: R$ '+lucro.toFixed(2)+'</h3>'
+    +'<p><strong>'+s1+' ('+p1+'%):</strong> <span style="color:#2e7d32;font-weight:bold">R$ '+luc1.toFixed(2)+'</span></p>'
+    +'<p style="margin-top:6px"><strong>'+s2+' ('+p2+'%):</strong> <span style="color:#2e7d32;font-weight:bold">R$ '+luc2.toFixed(2)+'</span></p>'
+    +'</div>'
+    +'<div class="card resultado" style="background:#fff8e1">'
+    +'<h3>Total a receber por sócio</h3>'
+    +'<p style="font-size:1.05rem"><strong>'+s1+':</strong> <span style="color:#1a73e8;font-weight:bold">R$ '+totalS1.toFixed(2)+'</span></p>'
+    +'<p style="margin-top:6px;font-size:1.05rem"><strong>'+s2+':</strong> <span style="color:#1a73e8;font-weight:bold">R$ '+totalS2.toFixed(2)+'</span></p>'
+    +'</div>';
 }
 
 function gerarPDF() {
