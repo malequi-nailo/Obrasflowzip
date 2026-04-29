@@ -1102,6 +1102,12 @@ function atualizarDashboard() {
   });
   document.getElementById("cards-financeiros").innerHTML = htmlCards;
 
+  // Lembrete de agenda na tela inicial (sempre atualizado)
+  var lembreteEl = document.getElementById("lembrete-agenda");
+  if (lembreteEl && typeof lembreteAgendaDashboard === "function") {
+    lembreteEl.innerHTML = lembreteAgendaDashboard();
+  }
+
   // cards de status de obras
   document.getElementById("cards-obras").innerHTML =
     '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:16px">'
