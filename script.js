@@ -912,7 +912,7 @@ function telaFinanceiro() {
   } else {
     html += '<div class="card">'
       +'<label>Tipo</label>'
-      +'<select id="tipoLanc"><option value="entrada">Entrada</option><option value="saida">Saida</option></select>'
+      +'<select id="tipoLanc"><option value="entrada">Entrada</option><option value="saida">Saida</option><option value="folha">Folha</option></select>'
       +'<label>Descricao</label><input type="text" id="descLanc" placeholder="Ex: Pagamento obra"/>'
       +'<label>Valor (R$)</label><input type="number" id="valorLanc" placeholder="0.00"/>'
       +'<button onclick="adicionarLancamento()">Adicionar Lancamento</button>'
@@ -935,18 +935,24 @@ function adicionarLancamento() {
 }
 
 function renderFinanceiro() {
-  var entradas=0,saidas=0;
+  var entradas=0,saidas=0,folha=0;
   for(var i=0;i<lancamentos.length;i++){
-    if(lancamentos[i].tipo==="entrada") entradas+=lancamentos[i].valor;
-    else saidas+=lancamentos[i].valor;
+    var l=lancamentos[i];
+    if(l.tipo==="entrada") entradas+=l.valor;
+    else if(l.tipo==="folha") folha+=l.valor;
+    else saidas+=l.valor;
   }
-  var saldo=entradas-saidas;
+  var saldo=entradas-saidas-folha;
   var html="";
   for(var i=0;i<lancamentos.length;i++){
     var l=lancamentos[i];
+    var rotulo,cor;
+    if(l.tipo==="entrada"){ rotulo="(+) "+l.desc; cor="green"; }
+    else if(l.tipo==="folha"){ rotulo="(F) "+l.desc; cor="#8e24aa"; }
+    else { rotulo="(-) "+l.desc; cor="red"; }
     html+='<div style="padding:8px 0;border-bottom:1px solid #eee;">'
-    +'<strong>'+(l.tipo==="entrada"?"(+)":"(-)")+' '+l.desc+'</strong><br/>'
-    +'<span style="color:'+(l.tipo==="entrada"?"green":"red")+';font-weight:bold">R$ '+l.valor.toFixed(2)+'</span> '
+    +'<strong>'+rotulo+'</strong><br/>'
+    +'<span style="color:'+cor+';font-weight:bold">R$ '+l.valor.toFixed(2)+'</span> '
     +(podeEditar("financeiro")?'<span onclick="lancamentos.splice('+i+',1);salvar(\'lancamentos\',lancamentos);renderFinanceiro()" style="color:red;cursor:pointer;font-size:0.8rem">remover</span>':'')
     +'</div>';
   }
@@ -954,19 +960,23 @@ function renderFinanceiro() {
   document.getElementById("resumoFinanceiro").innerHTML='<div class="card">'
     +'<p style="color:green"><strong>Entradas: R$ '+entradas.toFixed(2)+'</strong></p>'
     +'<p style="color:red;margin-top:8px"><strong>Saidas: R$ '+saidas.toFixed(2)+'</strong></p>'
+    +'<p style="color:#8e24aa;margin-top:8px"><strong>Folha: R$ '+folha.toFixed(2)+'</strong></p>'
     +'<hr/><p style="font-size:1.3rem;color:'+(saldo>=0?"#1a73e8":"red")+'"><strong>Saldo: R$ '+saldo.toFixed(2)+'</strong></p>'
     +'</div>';
 }
 
 function telaProlabore() {
-  var entradas=0,saidas=0,totalCustosP=0,totalFolha=0;
+  var entradas=0,saidas=0,folhaLanc=0,totalCustosP=0,totalFolha=0;
   for(var i=0;i<lancamentos.length;i++){
-    if(lancamentos[i].tipo==="entrada") entradas+=lancamentos[i].valor;
-    else saidas+=lancamentos[i].valor;
+    var l=lancamentos[i];
+    if(l.tipo==="entrada") entradas+=l.valor;
+    else if(l.tipo==="folha") folhaLanc+=l.valor;
+    else saidas+=l.valor;
   }
   for(var i=0;i<custos.length;i++) totalCustosP+=custos[i].valor;
   for(var i=0;i<funcionarios.length;i++) totalFolha+=funcionarios[i].custoTotal;
-  var outras=saidas-totalCustosP-totalFolha; if(outras<0) outras=0;
+  totalFolha+=folhaLanc;
+  var outras=saidas-totalCustosP; if(outras<0) outras=0;
   var somenteLeitura = !podeEditar("prolabore");
   var html = '<h2>Lucro e Pro-labore</h2>';
   if(somenteLeitura){
@@ -994,14 +1004,17 @@ function telaProlabore() {
 
 function calcularProlabore() {
   if(!podeEditar("prolabore")){ alert("Seu perfil não pode editar lucro e pró-labore."); return; }
-  var entradas=0,saidas=0,totalCustosP=0,totalFolha=0;
+  var entradas=0,saidas=0,folhaLanc=0,totalCustosP=0,totalFolha=0;
   for(var i=0;i<lancamentos.length;i++){
-    if(lancamentos[i].tipo==="entrada") entradas+=lancamentos[i].valor;
-    else saidas+=lancamentos[i].valor;
+    var l=lancamentos[i];
+    if(l.tipo==="entrada") entradas+=l.valor;
+    else if(l.tipo==="folha") folhaLanc+=l.valor;
+    else saidas+=l.valor;
   }
   for(var i=0;i<custos.length;i++) totalCustosP+=custos[i].valor;
   for(var i=0;i<funcionarios.length;i++) totalFolha+=funcionarios[i].custoTotal;
-  var outras=saidas-totalCustosP-totalFolha; if(outras<0) outras=0;
+  totalFolha+=folhaLanc;
+  var outras=saidas-totalCustosP; if(outras<0) outras=0;
   var lucro=entradas-(totalCustosP+totalFolha+outras);
   var s1=document.getElementById("socio1").value||"Socio 1";
   var s2=document.getElementById("socio2").value||"Socio 2";
