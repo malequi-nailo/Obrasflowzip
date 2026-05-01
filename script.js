@@ -543,7 +543,8 @@ function abrirModulo(modulo) {
       financeiro: telaFinanceiro,
       prolabore: telaProlabore,
       obras: telaObras,
-      agenda: telaAgenda
+      agenda: telaAgenda,
+      evolucao: telaEvolucao
     };
 
     if (!telas[modulo]) {
@@ -574,6 +575,7 @@ function abrirModulo(modulo) {
     if(modulo === "registros")         renderRegistros();
     if(modulo === "obras")             renderObras();
     if(modulo === "agenda")            renderAgenda();
+    if(modulo === "evolucao")          renderEvolucao();
     window.scrollTo(0,0);
   } catch (e) {
     console.error("Erro ao abrir modulo "+modulo+":", e);
@@ -1483,6 +1485,117 @@ function renderObrasResumoDash() {
   });
   return html;
 }
+
+// =========================================================
+// EVOLUÇÃO ANUAL — visão mês a mês
+// =========================================================
+var _graficoEvolucao = null;
+
+function telaEvolucao() {
+  window._anoEvolucao = window._anoEvolucao || new Date().getFullYear();
+  return '<h2>Evolução Anual</h2><div id="evolucaoContent"></div>';
+}
+
+function _getAnosEvolucao() {
+  var set = {}; set[new Date().getFullYear()] = true;
+  lancamentos.forEach(function(l){ if(l.mes) set[l.mes.split("-")[0]] = true; });
+  return Object.keys(set).map(Number).sort().reverse();
+}
+
+function selecionarAnoEvolucao(ano) {
+  window._anoEvolucao = ano;
+  renderEvolucao();
+}
+
+function renderEvolucao() {
+  var cont = document.getElementById("evolucaoContent");
+  if (!cont) return;
+  var anoSel = window._anoEvolucao || new Date().getFullYear();
+  var anos = _getAnosEvolucao();
+  var nomesMeses = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+  var nomesMesesFull = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+
+  // Seletor de ano
+  var htmlAnos = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">';
+  anos.forEach(function(a){
+    var ativo = a === anoSel;
+    htmlAnos += '<button onclick="selecionarAnoEvolucao('+a+')" style="padding:6px 18px;border-radius:20px;border:2px solid '+(ativo?'#1a73e8':'#ddd')+';background:'+(ativo?'#1a73e8':'white')+';color:'+(ativo?'white':'#555')+';font-weight:bold;font-size:0.9rem;cursor:pointer">'+a+'</button>';
+  });
+  htmlAnos += '</div>';
+
+  // Dados por mês
+  var dadosMeses = [];
+  for (var m = 1; m <= 12; m++) {
+    var chave = anoSel + "-" + ("0"+m).slice(-2);
+    var lista = getLancsMes(chave);
+    var r = _resumoLista(lista);
+    dadosMeses.push(r);
+  }
+
+  // Variações mês a mês
+  var htmlCards = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px">';
+  dadosMeses.forEach(function(r, idx) {
+    var prev = idx > 0 ? dadosMeses[idx-1] : null;
+    var vazio = r.e === 0 && r.s === 0 && r.f === 0;
+    var deltaSaldo = prev ? r.saldo - prev.saldo : null;
+    var seta = "";
+    if (deltaSaldo !== null && !vazio) {
+      seta = deltaSaldo > 0
+        ? '<span style="color:#43a047;font-size:0.75rem">▲ R$ '+Math.abs(deltaSaldo).toFixed(0)+'</span>'
+        : deltaSaldo < 0
+          ? '<span style="color:#e53935;font-size:0.75rem">▼ R$ '+Math.abs(deltaSaldo).toFixed(0)+'</span>'
+          : '<span style="color:#888;font-size:0.75rem">= igual</span>';
+    }
+    var bg = vazio ? '#f9f9f9' : (r.saldo >= 0 ? '#f0f7ff' : '#fff4f4');
+    var corSaldo = r.saldo >= 0 ? '#1a73e8' : '#e53935';
+    htmlCards += '<div style="background:'+bg+';border-radius:12px;padding:12px;border-top:3px solid '+(vazio?'#eee':corSaldo)+'">'
+      +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">'
+      +'<strong style="font-size:0.85rem;color:#333">'+nomesMesesFull[idx]+'</strong>'+seta
+      +'</div>'
+      +(vazio
+        ? '<p style="font-size:0.78rem;color:#bbb;margin:0">Sem lançamentos</p>'
+        : '<p style="font-size:0.78rem;color:green;margin:2px 0">Entradas: <strong>R$ '+r.e.toFixed(2)+'</strong></p>'
+          +'<p style="font-size:0.78rem;color:red;margin:2px 0">Saídas: <strong>R$ '+r.s.toFixed(2)+'</strong></p>'
+          +'<p style="font-size:0.78rem;color:#8e24aa;margin:2px 0">Folha: <strong>R$ '+r.f.toFixed(2)+'</strong></p>'
+          +'<p style="font-size:0.78rem;color:'+corSaldo+';margin-top:4px"><strong>Saldo: R$ '+r.saldo.toFixed(2)+'</strong></p>'
+      )
+      +'</div>';
+  });
+  htmlCards += '</div>';
+
+  // Totais do ano
+  var totE=0,totS=0,totF=0,totSaldo=0;
+  dadosMeses.forEach(function(r){ totE+=r.e; totS+=r.s; totF+=r.f; totSaldo+=r.saldo; });
+  var htmlTotais = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">'
+    +'<div style="background:#e8f5e9;border-radius:12px;padding:12px;text-align:center"><div style="font-size:0.72rem;color:#888">Total Entradas '+anoSel+'</div><div style="font-weight:bold;color:#43a047;font-size:1.05rem">R$ '+totE.toFixed(2)+'</div></div>'
+    +'<div style="background:#fce8e6;border-radius:12px;padding:12px;text-align:center"><div style="font-size:0.72rem;color:#888">Total Saídas '+anoSel+'</div><div style="font-weight:bold;color:#e53935;font-size:1.05rem">R$ '+(totS+totF).toFixed(2)+'</div></div>'
+    +'<div style="background:'+(totSaldo>=0?'#e8f0fe':'#fff4f4')+';border-radius:12px;padding:12px;text-align:center;grid-column:1/-1"><div style="font-size:0.72rem;color:#888">Saldo do Ano '+anoSel+'</div><div style="font-weight:bold;color:'+(totSaldo>=0?'#1a73e8':'#e53935')+';font-size:1.2rem">R$ '+totSaldo.toFixed(2)+'</div></div>'
+    +'</div>';
+
+  cont.innerHTML = htmlAnos
+    + htmlTotais
+    + '<canvas id="graficoEvolucao" height="180"></canvas>'
+    + htmlCards;
+
+  // Gráfico
+  if (_graficoEvolucao) { _graficoEvolucao.destroy(); _graficoEvolucao = null; }
+  var ctx2 = document.getElementById("graficoEvolucao");
+  if (ctx2) {
+    _graficoEvolucao = new Chart(ctx2.getContext("2d"), {
+      type: "bar",
+      data: {
+        labels: nomesMeses,
+        datasets: [
+          {label:"Entradas", data: dadosMeses.map(function(r){return r.e;}),       backgroundColor:"rgba(26,115,232,0.7)"},
+          {label:"Saídas+Folha", data: dadosMeses.map(function(r){return r.s+r.f;}), backgroundColor:"rgba(229,57,53,0.7)"},
+          {label:"Saldo",    data: dadosMeses.map(function(r){return r.saldo;}),   type:"line", borderColor:"#43a047", backgroundColor:"transparent", borderWidth:2, pointRadius:3, tension:0.3}
+        ]
+      },
+      options:{responsive:true, plugins:{legend:{position:"top"}}, scales:{y:{beginAtZero:false}}}
+    });
+  }
+}
+// =========================================================
 
 function telaClientes() {
   return '<h2>Clientes</h2>'

@@ -232,6 +232,11 @@
       <div class="s-texto"><div class="s-nome">Lucro e Pró-labore</div><div class="s-desc">Distribuição de lucros</div></div>
       <span class="s-seta">›</span>
     </div>
+    <div class="submenu-item" onclick="abrirModulo('evolucao')">
+      <div class="atalho-icone s-icone" style="background:#E8F5E9">📊</div>
+      <div class="s-texto"><div class="s-nome">Evolução Anual</div><div class="s-desc">Visão mês a mês do ano</div></div>
+      <span class="s-seta">›</span>
+    </div>
     <div class="submenu-item" onclick="abrirModulo('relatorio')">
       <div class="atalho-icone ic-roxo s-icone">📈</div>
       <div class="s-texto"><div class="s-nome">Relatório Mensal</div><div class="s-desc">Resumo do mês</div></div>
@@ -352,13 +357,13 @@ if ('serviceWorker' in navigator) {
   if (window.caches) {
     caches.keys().then(function(keys){
       keys.forEach(function(k){
-        if (k.indexOf('gestaoobras-v23') === -1) caches.delete(k);
+        if (k.indexOf('gestaoobras-v24') === -1) caches.delete(k);
       });
     });
   }
 }
 </script>
-<script src="script.js?v=23"></script>
-<div id="versaoApp" style="position:fixed;bottom:2px;right:6px;font-size:0.6rem;color:rgba(0,0,0,0.25);pointer-events:none;z-index:9999;font-family:Inter,sans-serif">v23</div>
+<script src="script.js?v=24"></script>
+<div id="versaoApp" style="position:fixed;bottom:2px;right:6px;font-size:0.6rem;color:rgba(0,0,0,0.25);pointer-events:none;z-index:9999;font-family:Inter,sans-serif">v24</div>
 </body>
 </html>
