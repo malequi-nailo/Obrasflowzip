@@ -906,9 +906,66 @@ function renderFuncionarios() {
   document.getElementById("totalFolha").innerHTML='<div class="card" style="background:#1a73e8;color:white;text-align:center;"><strong>Folha: R$ '+total.toFixed(2)+'</strong></div>';
 }
 
+// =========================================================
+// HELPERS DE MÊS
+// =========================================================
+function getMesAtivo() {
+  var d = new Date();
+  return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2);
+}
+function getMesLabel(mes) {
+  if (!mes) return "Histórico Antigo";
+  var nomes = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+  var p = mes.split("-");
+  return nomes[parseInt(p[1], 10) - 1] + " " + p[0];
+}
+function getLancsMes(mes) {
+  return lancamentos.filter(function(l) { return (l.mes || "") === mes; });
+}
+function _getMesesHistorico() {
+  var atual = getMesAtivo();
+  var set = {};
+  lancamentos.forEach(function(l) {
+    var m = l.mes || "";
+    if (m !== atual) set[m] = true;
+  });
+  return Object.keys(set).sort().reverse();
+}
+function _resumoLista(lista) {
+  var e = 0, s = 0, f = 0;
+  lista.forEach(function(l) {
+    if (l.tipo === "entrada") e += l.valor;
+    else if (l.tipo === "folha") f += l.valor;
+    else s += l.valor;
+  });
+  return {e: e, s: s, f: f, saldo: e - s - f};
+}
+function _htmlPastaHistorico(mes, lista, mostrarItens) {
+  if (!lista.length) return "";
+  var r = _resumoLista(lista);
+  var label = getMesLabel(mes);
+  var itensHtml = "";
+  if (mostrarItens) {
+    lista.forEach(function(l) {
+      var cor = l.tipo === "entrada" ? "green" : l.tipo === "folha" ? "#8e24aa" : "red";
+      var pref = l.tipo === "entrada" ? "(+)" : l.tipo === "folha" ? "(F)" : "(-)";
+      itensHtml += '<p style="color:'+cor+';margin:4px 0">'+pref+' '+l.desc+' — <strong>R$ '+l.valor.toFixed(2)+'</strong></p>';
+    });
+  }
+  return '<details style="margin-top:8px"><summary style="cursor:pointer;padding:10px 12px;background:#f0f4ff;border-radius:8px;font-weight:bold;list-style:none;display:flex;justify-content:space-between;align-items:center"><span>📁 '+label+'</span><span style="color:'+(r.saldo>=0?"#1a73e8":"red")+'">Saldo R$ '+r.saldo.toFixed(2)+'</span></summary>'
+    +'<div style="padding:10px 12px;background:#fafafa;border-radius:0 0 8px 8px;font-size:0.9rem">'
+    +itensHtml
+    +(itensHtml?'<hr style="margin:8px 0"/>':'')
+    +'<p style="color:green;margin:2px 0">Entradas: <strong>R$ '+r.e.toFixed(2)+'</strong></p>'
+    +'<p style="color:red;margin:2px 0">Saídas: <strong>R$ '+r.s.toFixed(2)+'</strong></p>'
+    +'<p style="color:#8e24aa;margin:2px 0">Folha: <strong>R$ '+r.f.toFixed(2)+'</strong></p>'
+    +'</div></details>';
+}
+// =========================================================
+
 function telaFinanceiro() {
   var somenteLeitura = !podeEditar("financeiro");
-  var html = '<h2>Financeiro</h2>';
+  var html = '<h2>Financeiro <span style="font-size:0.8rem;color:#888;font-weight:normal">'+getMesLabel(getMesAtivo())+'</span></h2>';
   if(somenteLeitura){
     html += '<div class="card" style="background:#fff8e1;border-left:4px solid #fb8c00"><p style="margin:0;font-size:0.85rem">🔒 <strong>Modo somente-leitura.</strong> Seu perfil pode visualizar o financeiro, mas não pode adicionar ou editar lançamentos.</p></div>';
   } else {
@@ -917,10 +974,11 @@ function telaFinanceiro() {
       +'<select id="tipoLanc"><option value="entrada">Entrada</option><option value="saida">Saida</option><option value="folha">Folha</option></select>'
       +'<label>Descricao</label><input type="text" id="descLanc" placeholder="Ex: Pagamento obra"/>'
       +'<label>Valor (R$)</label><input type="number" id="valorLanc" placeholder="0.00"/>'
-      +'<button onclick="adicionarLancamento()">Adicionar Lancamento</button>'
+      +'<button onclick="adicionarLancamento()">Adicionar Lançamento</button>'
       +'</div>';
   }
   html += '<div id="listaLancamentos"></div><div id="resumoFinanceiro"></div>';
+  html += '<div id="historicoFinanceiro"></div>';
   return html;
 }
 
@@ -930,41 +988,48 @@ function adicionarLancamento() {
   var desc =document.getElementById("descLanc").value;
   var valor=parseFloat(document.getElementById("valorLanc").value)||0;
   if(!desc||valor<=0){alert("Preencha todos os campos!");return;}
-  lancamentos.push({tipo:tipo,desc:desc,valor:valor});
+  lancamentos.push({tipo:tipo, desc:desc, valor:valor, mes:getMesAtivo()});
   salvar("lancamentos",lancamentos); renderFinanceiro();
   document.getElementById("descLanc").value="";
   document.getElementById("valorLanc").value="";
 }
 
 function renderFinanceiro() {
-  var entradas=0,saidas=0,folha=0;
-  for(var i=0;i<lancamentos.length;i++){
-    var l=lancamentos[i];
-    if(l.tipo==="entrada") entradas+=l.valor;
-    else if(l.tipo==="folha") folha+=l.valor;
-    else saidas+=l.valor;
-  }
-  var saldo=entradas-saidas-folha;
-  var html="";
-  for(var i=0;i<lancamentos.length;i++){
-    var l=lancamentos[i];
-    var rotulo,cor;
+  var mesAtual = getMesAtivo();
+  var lista = getLancsMes(mesAtual);
+  var r = _resumoLista(lista);
+  var html = "";
+  for (var i = 0; i < lancamentos.length; i++) {
+    if ((lancamentos[i].mes || "") !== mesAtual) continue;
+    var l = lancamentos[i]; var idx = i;
+    var rotulo, cor;
     if(l.tipo==="entrada"){ rotulo="(+) "+l.desc; cor="green"; }
     else if(l.tipo==="folha"){ rotulo="(F) "+l.desc; cor="#8e24aa"; }
     else { rotulo="(-) "+l.desc; cor="red"; }
-    html+='<div style="padding:8px 0;border-bottom:1px solid #eee;">'
-    +'<strong>'+rotulo+'</strong><br/>'
-    +'<span style="color:'+cor+';font-weight:bold">R$ '+l.valor.toFixed(2)+'</span> '
-    +(podeEditar("financeiro")?'<span onclick="lancamentos.splice('+i+',1);salvar(\'lancamentos\',lancamentos);renderFinanceiro()" style="color:red;cursor:pointer;font-size:0.8rem">remover</span>':'')
-    +'</div>';
+    html += '<div style="padding:8px 0;border-bottom:1px solid #eee;">'
+      +'<strong>'+rotulo+'</strong><br/>'
+      +'<span style="color:'+cor+';font-weight:bold">R$ '+l.valor.toFixed(2)+'</span> '
+      +(podeEditar("financeiro")?'<span onclick="lancamentos.splice('+idx+',1);salvar(\'lancamentos\',lancamentos);renderFinanceiro()" style="color:red;cursor:pointer;font-size:0.8rem">remover</span>':'')
+      +'</div>';
   }
-  document.getElementById("listaLancamentos").innerHTML='<div class="card">'+(html||"<p>Nenhum lancamento.</p>")+'</div>';
+  document.getElementById("listaLancamentos").innerHTML='<div class="card">'+(html||"<p>Nenhum lançamento neste mês.</p>")+'</div>';
   document.getElementById("resumoFinanceiro").innerHTML='<div class="card">'
-    +'<p style="color:green"><strong>Entradas: R$ '+entradas.toFixed(2)+'</strong></p>'
-    +'<p style="color:red;margin-top:8px"><strong>Saidas: R$ '+saidas.toFixed(2)+'</strong></p>'
-    +'<p style="color:#8e24aa;margin-top:8px"><strong>Folha: R$ '+folha.toFixed(2)+'</strong></p>'
-    +'<hr/><p style="font-size:1.3rem;color:'+(saldo>=0?"#1a73e8":"red")+'"><strong>Saldo: R$ '+saldo.toFixed(2)+'</strong></p>'
+    +'<p style="color:green"><strong>Entradas: R$ '+r.e.toFixed(2)+'</strong></p>'
+    +'<p style="color:red;margin-top:8px"><strong>Saídas: R$ '+r.s.toFixed(2)+'</strong></p>'
+    +'<p style="color:#8e24aa;margin-top:8px"><strong>Folha: R$ '+r.f.toFixed(2)+'</strong></p>'
+    +'<hr/><p style="font-size:1.3rem;color:'+(r.saldo>=0?"#1a73e8":"red")+'"><strong>Saldo: R$ '+r.saldo.toFixed(2)+'</strong></p>'
     +'</div>';
+  // Histórico de meses passados
+  var mesesHist = _getMesesHistorico();
+  var histHtml = "";
+  if (mesesHist.length) {
+    histHtml += '<h3 style="margin-top:20px;color:#555">📂 Histórico</h3>';
+    mesesHist.forEach(function(m) {
+      histHtml += _htmlPastaHistorico(m, getLancsMes(m), true);
+    });
+  }
+  var el = document.getElementById("historicoFinanceiro");
+  if (el) el.innerHTML = histHtml;
 }
 
 function _migrarConfigSocios() {
@@ -990,13 +1055,14 @@ function _migrarConfigSocios() {
 function telaProlabore() {
   window._editandoSocios = false;
   window._sociosTemp = null;
-  return '<h2>Lucro e Pro-labore</h2><div id="prolaboreContent"></div>';
+  return '<h2>Lucro e Pró-labore <span style="font-size:0.8rem;color:#888;font-weight:normal">'+getMesLabel(getMesAtivo())+'</span></h2><div id="prolaboreContent"></div><div id="historicoProlabore"></div>';
 }
 
 function _calcularSobraProlabore() {
   var entradas=0,saidas=0,folhaLanc=0,totalCustosP=0,maoObraCusto=0,totalFolha=0;
-  for(var i=0;i<lancamentos.length;i++){
-    var l=lancamentos[i];
+  var lancMes = getLancsMes(getMesAtivo());
+  for(var i=0;i<lancMes.length;i++){
+    var l=lancMes[i];
     if(l.tipo==="entrada") entradas+=l.valor;
     else if(l.tipo==="folha") folhaLanc+=l.valor;
     else saidas+=l.valor;
@@ -1120,6 +1186,28 @@ function renderProlabore() {
   }
   cont.innerHTML = html;
   if (mostrarForm) renderListaSocios();
+  // Histórico de meses passados
+  var mesesHist = _getMesesHistorico();
+  var histHtml = "";
+  if (mesesHist.length) {
+    histHtml += '<h3 style="margin-top:20px;color:#555">📂 Histórico</h3>';
+    mesesHist.forEach(function(m) {
+      var lancM = getLancsMes(m);
+      // Para prolabore histórico mostra resumo financeiro do mês (sem custos de obra, não tagueados por mês)
+      var r = _resumoLista(lancM);
+      var label = getMesLabel(m);
+      histHtml += '<details style="margin-top:8px"><summary style="cursor:pointer;padding:10px 12px;background:#f0f4ff;border-radius:8px;font-weight:bold;list-style:none;display:flex;justify-content:space-between;align-items:center"><span>📁 '+label+'</span><span style="color:'+(r.saldo>=0?"#1a73e8":"red")+'">Saldo R$ '+r.saldo.toFixed(2)+'</span></summary>'
+        +'<div style="padding:10px 12px;background:#fafafa;border-radius:0 0 8px 8px;font-size:0.9rem">'
+        +'<p style="color:green;margin:2px 0">Faturamento (entradas): <strong>R$ '+r.e.toFixed(2)+'</strong></p>'
+        +'<p style="color:red;margin:2px 0">Saídas: <strong>R$ '+r.s.toFixed(2)+'</strong></p>'
+        +'<p style="color:#8e24aa;margin:2px 0">Folha: <strong>R$ '+r.f.toFixed(2)+'</strong></p>'
+        +'<hr style="margin:8px 0"/>'
+        +'<p style="font-size:0.78rem;color:#aaa">Obs: custos de obra não são separados por mês — exibição baseada nos lançamentos do mês.</p>'
+        +'</div></details>';
+    });
+  }
+  var elHist = document.getElementById("historicoProlabore");
+  if (elHist) elHist.innerHTML = histHtml;
 }
 
 function renderListaSocios() {
@@ -1253,24 +1341,21 @@ function gerarPDF() {
 var graficoObrasInstance = null;
 
 function atualizarDashboard() {
-  var faturamento = 0, totalCustosGeral = 0, totalRecebido = 0;
-  obras.forEach(function(o){
-    var vf = parseFloat(o.valorFinal||0);
-    var vc = parseFloat(o.valorContrato||0);
-    faturamento      += (vf > 0 ? vf : vc);
-    totalRecebido    += vf;
-    totalCustosGeral += custoTotalDaObra(o);
-  });
-  var lucro        = faturamento - totalCustosGeral;
+  // Cards financeiros: dados do mês atual (baseado nos lançamentos do mês)
+  var mesAtual = getMesAtivo();
+  var mesLabel = getMesLabel(mesAtual);
+  var lancMes = getLancsMes(mesAtual);
+  var rMes = _resumoLista(lancMes);
+
   var obrasAtivas  = obras.filter(function(o){ return o.status==="andamento"; }).length;
   var obrasConcl   = obras.filter(function(o){ return o.status==="concluida"; }).length;
   var obrasAguard  = obras.filter(function(o){ return o.status==="aguardando"; }).length;
 
   var dadosCards = [
-    {icon:"💰", label:"Faturamento Total",  valor:"R$ "+faturamento.toFixed(2),      cor:"#1a73e8"},
-    {icon:"📦", label:"Custos Totais",       valor:"R$ "+totalCustosGeral.toFixed(2), cor:"#e53935"},
-    {icon:"📈", label:"Lucro Liquido",        valor:"R$ "+lucro.toFixed(2),            cor:"#43a047"},
-    {icon:"🏗️", label:"Obras Ativas",         valor:obrasAtivas+" obra(s)",            cor:"#fb8c00"}
+    {icon:"💰", label:"Entradas — "+mesLabel,   valor:"R$ "+rMes.e.toFixed(2),                               cor:"#1a73e8"},
+    {icon:"📉", label:"Saídas — "+mesLabel,      valor:"R$ "+(rMes.s+rMes.f).toFixed(2),                     cor:"#e53935"},
+    {icon:"💼", label:"Saldo — "+mesLabel,        valor:"R$ "+rMes.saldo.toFixed(2),                          cor: rMes.saldo >= 0 ? "#43a047" : "#e53935"},
+    {icon:"🏗️", label:"Obras Ativas",             valor:obrasAtivas+" obra(s)",                               cor:"#fb8c00"}
   ];
 
   var htmlCards="";
