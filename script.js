@@ -907,6 +907,55 @@ function renderFuncionarios() {
 }
 
 // =========================================================
+// EDIÇÃO DE MÊS EM LANÇAMENTOS ANTIGOS
+// =========================================================
+function mostrarEditMesLanc(idx) {
+  var el = document.getElementById("editMesLanc_"+idx);
+  if (el) el.style.display = (el.style.display === "none" ? "block" : "none");
+}
+function salvarMesLanc(idx) {
+  var inp = document.getElementById("inputMes_"+idx);
+  if (!inp || !inp.value) { alert("Selecione um mês."); return; }
+  lancamentos[idx].mes = inp.value;
+  salvar("lancamentos", lancamentos);
+  renderFinanceiro();
+  try { renderProlabore(); } catch(e){}
+  try { atualizarDashboard(); } catch(e){}
+}
+function _htmlHistoricoAntigoEditavel() {
+  var semMes = [];
+  lancamentos.forEach(function(l, i) { if (!l.mes) semMes.push({l:l, i:i}); });
+  if (!semMes.length) return "";
+  var r = _resumoLista(semMes.map(function(x){return x.l;}));
+  var itensHtml = "";
+  semMes.forEach(function(item) {
+    var l = item.l; var idx = item.i;
+    var cor = l.tipo==="entrada" ? "green" : l.tipo==="folha" ? "#8e24aa" : "red";
+    var pref = l.tipo==="entrada" ? "(+)" : l.tipo==="folha" ? "(F)" : "(-)";
+    itensHtml += '<div style="padding:8px 0;border-bottom:1px solid #eee">'
+      +'<div style="display:flex;justify-content:space-between;align-items:center">'
+      +'<span style="color:'+cor+'"><strong>'+pref+'</strong> '+l.desc+' — R$ '+l.valor.toFixed(2)+'</span>'
+      +'<span onclick="mostrarEditMesLanc('+idx+')" style="cursor:pointer;font-size:0.78rem;color:#1a73e8;white-space:nowrap;margin-left:8px">📅 definir mês</span>'
+      +'</div>'
+      +'<div id="editMesLanc_'+idx+'" style="display:none;margin-top:6px">'
+      +'<input type="month" id="inputMes_'+idx+'" style="padding:6px;border:1px solid #ddd;border-radius:6px;margin-right:6px;font-size:0.9rem"/>'
+      +'<button onclick="salvarMesLanc('+idx+')" style="padding:6px 14px;font-size:0.85rem">Salvar</button>'
+      +'</div>'
+      +'</div>';
+  });
+  return '<details style="margin-top:8px"><summary style="cursor:pointer;padding:10px 12px;background:#fff3e0;border-radius:8px;font-weight:bold;list-style:none;display:flex;justify-content:space-between;align-items:center"><span>📁 Histórico Antigo <span style="font-size:0.75rem;color:#888;font-weight:normal">(sem mês definido)</span></span><span style="color:#fb8c00">'+semMes.length+' lançamento(s)</span></summary>'
+    +'<div style="padding:10px 12px;background:#fafafa;border-radius:0 0 8px 8px;font-size:0.9rem">'
+    +'<p style="font-size:0.78rem;color:#888;margin-bottom:8px">Clique em <strong>📅 definir mês</strong> em cada item para classificá-lo no mês correto.</p>'
+    +itensHtml
+    +'<hr style="margin:8px 0"/>'
+    +'<p style="color:green;margin:2px 0">Entradas: <strong>R$ '+r.e.toFixed(2)+'</strong></p>'
+    +'<p style="color:red;margin:2px 0">Saídas: <strong>R$ '+r.s.toFixed(2)+'</strong></p>'
+    +'<p style="color:#8e24aa;margin:2px 0">Folha: <strong>R$ '+r.f.toFixed(2)+'</strong></p>'
+    +'</div></details>';
+}
+// =========================================================
+
+// =========================================================
 // HELPERS DE MÊS
 // =========================================================
 function getMesAtivo() {
@@ -1022,11 +1071,15 @@ function renderFinanceiro() {
   // Histórico de meses passados
   var mesesHist = _getMesesHistorico();
   var histHtml = "";
-  if (mesesHist.length) {
+  var temHistorico = mesesHist.some(function(m){ return m !== ""; });
+  var temAntigo = lancamentos.some(function(l){ return !l.mes; });
+  if (temHistorico || temAntigo) {
     histHtml += '<h3 style="margin-top:20px;color:#555">📂 Histórico</h3>';
     mesesHist.forEach(function(m) {
+      if (m === "") return; // Histórico antigo tratado separadamente abaixo
       histHtml += _htmlPastaHistorico(m, getLancsMes(m), true);
     });
+    histHtml += _htmlHistoricoAntigoEditavel();
   }
   var el = document.getElementById("historicoFinanceiro");
   if (el) el.innerHTML = histHtml;
@@ -1189,11 +1242,13 @@ function renderProlabore() {
   // Histórico de meses passados
   var mesesHist = _getMesesHistorico();
   var histHtml = "";
-  if (mesesHist.length) {
+  var temHistorico = mesesHist.some(function(m){ return m !== ""; });
+  var temAntigo = lancamentos.some(function(l){ return !l.mes; });
+  if (temHistorico || temAntigo) {
     histHtml += '<h3 style="margin-top:20px;color:#555">📂 Histórico</h3>';
     mesesHist.forEach(function(m) {
+      if (m === "") return;
       var lancM = getLancsMes(m);
-      // Para prolabore histórico mostra resumo financeiro do mês (sem custos de obra, não tagueados por mês)
       var r = _resumoLista(lancM);
       var label = getMesLabel(m);
       histHtml += '<details style="margin-top:8px"><summary style="cursor:pointer;padding:10px 12px;background:#f0f4ff;border-radius:8px;font-weight:bold;list-style:none;display:flex;justify-content:space-between;align-items:center"><span>📁 '+label+'</span><span style="color:'+(r.saldo>=0?"#1a73e8":"red")+'">Saldo R$ '+r.saldo.toFixed(2)+'</span></summary>'
@@ -1202,9 +1257,10 @@ function renderProlabore() {
         +'<p style="color:red;margin:2px 0">Saídas: <strong>R$ '+r.s.toFixed(2)+'</strong></p>'
         +'<p style="color:#8e24aa;margin:2px 0">Folha: <strong>R$ '+r.f.toFixed(2)+'</strong></p>'
         +'<hr style="margin:8px 0"/>'
-        +'<p style="font-size:0.78rem;color:#aaa">Obs: custos de obra não são separados por mês — exibição baseada nos lançamentos do mês.</p>'
+        +'<p style="font-size:0.78rem;color:#aaa">Obs: custos de obra não são separados por mês.</p>'
         +'</div></details>';
     });
+    histHtml += _htmlHistoricoAntigoEditavel();
   }
   var elHist = document.getElementById("historicoProlabore");
   if (elHist) elHist.innerHTML = histHtml;
