@@ -645,9 +645,27 @@ function renderMateriais() {
   el.innerHTML = html;
 }
 
+function setMOExecutor(idx, val) {
+  // val = "funcionario" | nome do sócio
+  var socios = (configSocios && configSocios.socios && configSocios.socios.length)
+    ? configSocios.socios
+    : [{nome:"João Pedro"},{nome:"Henrique"}];
+  if (val !== "funcionario") {
+    // Garante que seleciona o primeiro sócio quando clica em "Sócio"
+    var epAtual = maoDeObra[idx].executadoPor || "funcionario";
+    if (epAtual === "funcionario") val = socios[0] ? socios[0].nome : val;
+  }
+  maoDeObra[idx].executadoPor = val;
+  renderMaoDeObra();
+  calcularOrcamento();
+}
+
 function renderMaoDeObra() {
   var el = document.getElementById("listaMaoDeObra");
   if(!el) return;
+  var socios = (configSocios && configSocios.socios && configSocios.socios.length)
+    ? configSocios.socios
+    : [{nome:"João Pedro"},{nome:"Henrique"}];
   var html = "";
   for(var i=0;i<maoDeObra.length;i++){
     var s = maoDeObra[i];
@@ -656,20 +674,30 @@ function renderMaoDeObra() {
     else if(u==='d'||u==='dia'||u==='diária'||u==='diaria') u='diaria';
     else u='hora';
     s.unid = u;
+    var ep = s.executadoPor || "funcionario";
+    var isSocio = ep !== "funcionario";
     html += '<div style="border:1px solid #eee;border-radius:8px;padding:10px;margin-top:8px;">'
-    +'<input type="text" placeholder="Servico" value="'+s.desc+'" oninput="maoDeObra['+i+'].desc=this.value" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;margin-bottom:6px;font-size:0.9rem"/>'
-    +'<div style="display:flex;gap:6px;">'
-    +'<select onchange="maoDeObra['+i+'].unid=this.value" style="width:90px;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem;background:#fff">'
-    +'<option value="hora"'+(u==='hora'?' selected':'')+'>Hora</option>'
-    +'<option value="diaria"'+(u==='diaria'?' selected':'')+'>Diária</option>'
-    +'</select>'
-    +'<input type="text" inputmode="decimal" placeholder="Qtd" value="'+(s.qtd||"")+'" oninput="maoDeObra['+i+'].qtd=_parseDec(this.value);_atualizarTotalLinha(\'mao\','+i+');calcularOrcamento()" style="flex:1;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem"/>'
-    +'<input type="text" inputmode="decimal" placeholder="R$ Unit" value="'+(s.unit||"")+'" oninput="maoDeObra['+i+'].unit=_parseDec(this.value);_atualizarTotalLinha(\'mao\','+i+');calcularOrcamento()" style="flex:1;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem"/>'
-    +'</div>'
-    +'<div style="display:flex;justify-content:space-between;margin-top:6px;">'
-    +'<span id="total_mao_'+i+'" style="color:#1a73e8;font-weight:bold;font-size:0.9rem">Total: R$ '+((s.qtd||0)*(s.unit||0)).toFixed(2)+'</span>'
-    +'<span onclick="maoDeObra.splice('+i+',1);renderMaoDeObra();calcularOrcamento()" style="color:red;font-size:0.8rem;cursor:pointer">remover</span>'
-    +'</div></div>';
+      +'<input type="text" placeholder="Servico" value="'+s.desc+'" oninput="maoDeObra['+i+'].desc=this.value" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;margin-bottom:6px;font-size:0.9rem"/>'
+      // Seletor interno executor
+      +'<div style="display:flex;gap:6px;margin-bottom:6px">'
+      +'<button type="button" onclick="setMOExecutor('+i+',\'funcionario\')" style="flex:1;padding:5px 4px;border-radius:6px;border:1px solid '+(isSocio?'#ddd':'#1a73e8')+';background:'+(isSocio?'#f5f5f5':'#e8f0fe')+';color:'+(isSocio?'#888':'#1a73e8')+';font-size:0.76rem;cursor:pointer;font-weight:'+(isSocio?'normal':'bold')+'">👷 Funcionário</button>'
+      +'<button type="button" onclick="setMOExecutor('+i+',\'socio\')" style="flex:1;padding:5px 4px;border-radius:6px;border:1px solid '+(isSocio?'#43a047':'#ddd')+';background:'+(isSocio?'#e8f5e9':'#f5f5f5')+';color:'+(isSocio?'#2e7d32':'#888')+';font-size:0.76rem;cursor:pointer;font-weight:'+(isSocio?'bold':'normal')+'">🤝 Sócio</button>'
+      +'</div>'
+      +(isSocio
+        ? '<select onchange="maoDeObra['+i+'].executadoPor=this.value;calcularOrcamento()" style="width:100%;padding:7px;border:1px solid #a5d6a7;border-radius:6px;font-size:0.85rem;background:#f9fff9;margin-bottom:6px">'+socios.map(function(sc){ return '<option value="'+sc.nome+'"'+(ep===sc.nome?' selected':'')+'>'+sc.nome+'</option>'; }).join('')+'</select>'
+        : '')
+      +'<div style="display:flex;gap:6px;">'
+      +'<select onchange="maoDeObra['+i+'].unid=this.value" style="width:90px;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem;background:#fff">'
+      +'<option value="hora"'+(u==='hora'?' selected':'')+'>Hora</option>'
+      +'<option value="diaria"'+(u==='diaria'?' selected':'')+'>Diária</option>'
+      +'</select>'
+      +'<input type="text" inputmode="decimal" placeholder="Qtd" value="'+(s.qtd||"")+'" oninput="maoDeObra['+i+'].qtd=_parseDec(this.value);_atualizarTotalLinha(\'mao\','+i+');calcularOrcamento()" style="flex:1;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem"/>'
+      +'<input type="text" inputmode="decimal" placeholder="R$ Unit" value="'+(s.unit||"")+'" oninput="maoDeObra['+i+'].unit=_parseDec(this.value);_atualizarTotalLinha(\'mao\','+i+');calcularOrcamento()" style="flex:1;padding:8px;border:1px solid #ddd;border-radius:6px;font-size:0.9rem"/>'
+      +'</div>'
+      +'<div style="display:flex;justify-content:space-between;margin-top:6px;">'
+      +'<span id="total_mao_'+i+'" style="color:'+(isSocio?'#2e7d32':'#1a73e8')+';font-weight:bold;font-size:0.9rem">Total: R$ '+((s.qtd||0)*(s.unit||0)).toFixed(2)+(isSocio?' 🤝':'')+'</span>'
+      +'<span onclick="maoDeObra.splice('+i+',1);renderMaoDeObra();calcularOrcamento()" style="color:red;font-size:0.8rem;cursor:pointer">remover</span>'
+      +'</div></div>';
   }
   el.innerHTML = html;
 }
@@ -693,6 +721,25 @@ function calcularOrcamento() {
   var prazo=document.getElementById("prazo").value||"__ dias uteis";
   var garantia=document.getElementById("garantia").value||"__ meses";
   window._orcAtual={numOrc:numOrc,subMat:subMat,subMao:subMao,taxaAdm:taxaAdm,extras:extras};
+
+  // Controle Interno — separar MO por executor (não vai para o PDF do cliente)
+  var subMaoFunc=0, subMaoSocios={};
+  for(var i=0;i<maoDeObra.length;i++){
+    var s=maoDeObra[i]; var val=s.qtd*s.unit; var ep=s.executadoPor||"funcionario";
+    if(ep==="funcionario") subMaoFunc+=val;
+    else subMaoSocios[ep]=(subMaoSocios[ep]||0)+val;
+  }
+  var htmlControleInterno='<div style="margin-top:14px;padding-top:12px;border-top:2px dashed #ccc">'
+    +'<p style="font-size:0.8rem;color:#888;margin-bottom:6px;font-weight:bold">── Controle Interno ──</p>'
+    +'<p style="font-size:0.88rem">🔧 <strong>M.O. Funcionários:</strong> <span style="color:#e53935">R$ '+subMaoFunc.toFixed(2)+'</span> <span style="font-size:0.75rem;color:#aaa">(vai para custo da obra)</span></p>';
+  var totalSocios=0;
+  Object.keys(subMaoSocios).forEach(function(nome){
+    var v=subMaoSocios[nome]; totalSocios+=v;
+    htmlControleInterno+='<p style="font-size:0.88rem">🤝 <strong>M.O. '+nome+':</strong> <span style="color:#2e7d32">R$ '+v.toFixed(2)+'</span> <span style="font-size:0.75rem;color:#aaa">(vai para pró-labore — não é custo)</span></p>';
+  });
+  if(!totalSocios) htmlControleInterno+='<p style="font-size:0.88rem;color:#aaa">🤝 M.O. Sócios: R$ 0,00</p>';
+  htmlControleInterno+='</div>';
+
   document.getElementById("resultadoOrcamento").innerHTML=
     '<div class="card resultado" style="margin-top:12px;">'
     +'<h3>'+numOrc+' - '+cliente+'</h3><hr/>'
@@ -706,7 +753,9 @@ function calcularOrcamento() {
     +'<p><strong>OPCAO 2 - So Mao de Obra: R$ '+subMao.toFixed(2)+'</strong></p><hr/>'
     +'<p><strong>Entrada ('+percEnt+'%):</strong> R$ '+entrada.toFixed(2)+'</p>'
     +'<p><strong>Restante:</strong> R$ '+(total-entrada).toFixed(2)+'</p>'
-    +'<p><strong>Prazo:</strong> '+prazo+' | <strong>Garantia:</strong> '+garantia+'</p><hr/>'
+    +'<p><strong>Prazo:</strong> '+prazo+' | <strong>Garantia:</strong> '+garantia+'</p>'
+    +htmlControleInterno
+    +'<hr/>'
     +'<button onclick="salvarOrcamento()" style="background:#1a73e8;">💾 Salvar Orçamento</button>'
     +'<button onclick="enviarParaCustos()" style="background:#ff6d00;margin-top:8px;">Enviar para Custos de Obra</button>'
     +'<button onclick="gerarPDF()" style="background:#28a745;margin-top:8px;">Gerar PDF / WhatsApp</button>'
@@ -813,15 +862,31 @@ function removerOrcamento(idx) {
 function enviarParaCustos() {
   var o=window._orcAtual;
   if(!o){alert("Gere um orcamento primeiro!");return;}
+  var hoje=new Date().toISOString().split("T")[0];
+
+  // Separar MO por executor
+  var subMaoFunc=0, subMaoSocios={};
+  for(var i=0;i<maoDeObra.length;i++){
+    var s=maoDeObra[i]; var val=s.qtd*s.unit; var ep=s.executadoPor||"funcionario";
+    if(ep==="funcionario") subMaoFunc+=val;
+    else subMaoSocios[ep]=(subMaoSocios[ep]||0)+val;
+  }
+
   var itens=[
-    {obra:o.numOrc,tipo:"Material",   desc:"Materiais do orcamento",  valor:o.subMat,  data:new Date().toISOString().split("T")[0]},
-    {obra:o.numOrc,tipo:"Mao de Obra",desc:"Mao de obra do orcamento",valor:o.subMao,  data:new Date().toISOString().split("T")[0]},
-    {obra:o.numOrc,tipo:"Outro",      desc:"Taxa adm. 10%",           valor:o.taxaAdm, data:new Date().toISOString().split("T")[0]},
-    {obra:o.numOrc,tipo:"Outro",      desc:"Extras",                  valor:o.extras,  data:new Date().toISOString().split("T")[0]}
+    {obra:o.numOrc,tipo:"Material",   desc:"Materiais do orcamento",           valor:o.subMat,    data:hoje, executadoPor:"funcionario"},
+    {obra:o.numOrc,tipo:"Outro",      desc:"Taxa adm. 10%",                    valor:o.taxaAdm,   data:hoje, executadoPor:"funcionario"},
+    {obra:o.numOrc,tipo:"Outro",      desc:"Extras",                           valor:o.extras,    data:hoje, executadoPor:"funcionario"}
   ];
+  // MO de funcionários = custo real
+  if(subMaoFunc>0) itens.push({obra:o.numOrc,tipo:"Mao de Obra",desc:"M.O. Funcionários",valor:subMaoFunc,data:hoje,executadoPor:"funcionario"});
+  // MO de sócios = registrada com executadoPor = nome (não é custo operacional)
+  Object.keys(subMaoSocios).forEach(function(nome){
+    if(subMaoSocios[nome]>0) itens.push({obra:o.numOrc,tipo:"Mao de Obra",desc:"M.O. Sócio ("+nome+")",valor:subMaoSocios[nome],data:hoje,executadoPor:nome});
+  });
+
   for(var i=0;i<itens.length;i++) if(itens[i].valor>0) custos.push(itens[i]);
   salvar("custos",custos);
-  alert("Itens enviados para Custos de Obra!");
+  alert("Itens enviados para Custos de Obra!\nM.O. Funcionários: R$ "+subMaoFunc.toFixed(2)+"\nM.O. Sócios: R$ "+(o.subMao-subMaoFunc).toFixed(2)+" (não conta como custo)");
 }
 
 function telaCustos() {
@@ -1115,6 +1180,7 @@ function telaProlabore() {
 
 function _calcularSobraProlabore() {
   var entradas=0,saidas=0,folhaLanc=0,totalCustosP=0,maoObraCusto=0,totalFolha=0;
+  var moSocios={}; // { nomeSocio: valor }
   var lancMes = getLancsMes(getMesAtivo());
   for(var i=0;i<lancMes.length;i++){
     var l=lancMes[i];
@@ -1123,17 +1189,26 @@ function _calcularSobraProlabore() {
     else saidas+=l.valor;
   }
   for(var i=0;i<custos.length;i++) {
-    if(custos[i].tipo === "Mao de Obra") maoObraCusto += custos[i].valor;
-    else totalCustosP += custos[i].valor;
+    var c=custos[i];
+    if(c.tipo === "Mao de Obra") {
+      var ep = c.executadoPor || "funcionario";
+      if(ep === "funcionario") {
+        maoObraCusto += c.valor; // custo real
+      } else {
+        moSocios[ep] = (moSocios[ep]||0) + c.valor; // pró-labore do sócio
+      }
+    } else {
+      totalCustosP += c.valor;
+    }
   }
   for(var i=0;i<funcionarios.length;i++) totalFolha+=funcionarios[i].custoTotal;
   totalFolha += folhaLanc;
-  // Se a folha realmente paga não cobre a estimativa de mão de obra do orçamento,
-  // completa com a estimativa restante (evita contar duas vezes quando a folha for lançada).
   if (totalFolha < maoObraCusto) totalFolha = maoObraCusto;
   var outras=saidas-totalCustosP; if(outras<0) outras=0;
   var sobra=entradas-(totalCustosP+totalFolha+outras);
-  return {entradas:entradas, totalCustosP:totalCustosP, totalFolha:totalFolha, outras:outras, sobra:sobra, maoObraCusto:maoObraCusto, folhaReal:funcionarios.reduce(function(a,f){return a+(f.custoTotal||0);},0)+folhaLanc};
+  return {entradas:entradas, totalCustosP:totalCustosP, totalFolha:totalFolha, outras:outras, sobra:sobra,
+          maoObraCusto:maoObraCusto, moSocios:moSocios,
+          folhaReal:funcionarios.reduce(function(a,f){return a+(f.custoTotal||0);},0)+folhaLanc};
 }
 
 function _renderResultadoSocios(sobra) {
@@ -1199,19 +1274,31 @@ function renderProlabore() {
   var avisoMao = "";
   if (d.maoObraCusto > 0) {
     if (d.folhaReal >= d.maoObraCusto) {
-      avisoMao = '<p style="font-size:0.75rem;color:#888;margin-top:4px">↳ Mão de obra orçada (R$ '+d.maoObraCusto.toFixed(2)+') já paga via folha — não é contada novamente.</p>';
+      avisoMao = '<p style="font-size:0.75rem;color:#888;margin-top:4px">↳ M.O. funcionários orçada (R$ '+d.maoObraCusto.toFixed(2)+') já paga via folha — não duplicada.</p>';
     } else if (d.folhaReal > 0) {
-      avisoMao = '<p style="font-size:0.75rem;color:#888;margin-top:4px">↳ Mão de obra orçada R$ '+d.maoObraCusto.toFixed(2)+' | folha paga R$ '+d.folhaReal.toFixed(2)+' (usado o maior, sem duplicar).</p>';
+      avisoMao = '<p style="font-size:0.75rem;color:#888;margin-top:4px">↳ M.O. func. orçada R$ '+d.maoObraCusto.toFixed(2)+' | folha paga R$ '+d.folhaReal.toFixed(2)+' (usado o maior).</p>';
     } else {
-      avisoMao = '<p style="font-size:0.75rem;color:#888;margin-top:4px">↳ Inclui R$ '+d.maoObraCusto.toFixed(2)+' de mão de obra orçada (ainda sem folha lançada).</p>';
+      avisoMao = '<p style="font-size:0.75rem;color:#888;margin-top:4px">↳ Inclui R$ '+d.maoObraCusto.toFixed(2)+' de M.O. de funcionários (estimativa do orçamento).</p>';
     }
   }
+  // MO de sócios — mostrar separado
+  var htmlMoSocios = "";
+  var totalMoSocios = 0;
+  if (d.moSocios) {
+    Object.keys(d.moSocios).forEach(function(nome){
+      totalMoSocios += d.moSocios[nome];
+      htmlMoSocios += '<p>🤝 M.O. <strong>'+nome+'</strong> (pró-labore obra): <span style="color:#2e7d32;font-weight:bold">R$ '+d.moSocios[nome].toFixed(2)+'</span></p>';
+    });
+  }
+  if (htmlMoSocios) htmlMoSocios = '<div style="margin-top:6px;padding:8px;background:#f1f8f1;border-radius:8px;border-left:3px solid #43a047">'+htmlMoSocios+'<p style="font-size:0.75rem;color:#888;margin-top:2px">↳ M.O. de sócios não entra nos custos — já é remuneração direta pelo serviço.</p></div>';
+
   html += '<div class="card" style="background:#f0f7ff;">'
     +'<h3>Dados Automáticos</h3><hr/>'
     +'<p>Faturamento: <strong style="color:green">R$ '+d.entradas.toFixed(2)+'</strong></p>'
-    +'<p>Custos de Obra (sem mão de obra): <strong style="color:red">R$ '+d.totalCustosP.toFixed(2)+'</strong></p>'
-    +'<p>Folha (mão de obra): <strong style="color:red">R$ '+d.totalFolha.toFixed(2)+'</strong></p>'
+    +'<p>Custos de Obra (sem M.O. sócios): <strong style="color:red">R$ '+d.totalCustosP.toFixed(2)+'</strong></p>'
+    +'<p>Folha / M.O. Funcionários: <strong style="color:red">R$ '+d.totalFolha.toFixed(2)+'</strong></p>'
     +avisoMao
+    +htmlMoSocios
     +'<p>Outras Saídas: <strong style="color:red">R$ '+d.outras.toFixed(2)+'</strong></p>'
     +'<hr/><p style="font-size:1.05rem;color:'+corSobra+'"><strong>Sobra para distribuir: R$ '+d.sobra.toFixed(2)+'</strong></p>'
     +'</div>';

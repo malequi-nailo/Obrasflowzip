@@ -357,13 +357,13 @@ if ('serviceWorker' in navigator) {
   if (window.caches) {
     caches.keys().then(function(keys){
       keys.forEach(function(k){
-        if (k.indexOf('gestaoobras-v24') === -1) caches.delete(k);
+        if (k.indexOf('gestaoobras-v25') === -1) caches.delete(k);
       });
     });
   }
 }
 </script>
-<script src="script.js?v=24"></script>
-<div id="versaoApp" style="position:fixed;bottom:2px;right:6px;font-size:0.6rem;color:rgba(0,0,0,0.25);pointer-events:none;z-index:9999;font-family:Inter,sans-serif">v24</div>
+<script src="script.js?v=25"></script>
+<div id="versaoApp" style="position:fixed;bottom:2px;right:6px;font-size:0.6rem;color:rgba(0,0,0,0.25);pointer-events:none;z-index:9999;font-family:Inter,sans-serif">v25</div>
 </body>
 </html>
