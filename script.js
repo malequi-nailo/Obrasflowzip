@@ -2562,7 +2562,11 @@ function adicionarObra() {
 // Custo da obra: usa lançamentos manuais quando existem; caso contrário
 // usa o custo orçado vindo do orçamento vinculado (se houver).
 function custoTotalDaObra(o) {
-  var lanc = custos.filter(function(c){ return c.obra === o.nome; })
+  // Exclui MO dos sócios (executadoPor != "funcionario") — ela é faturamento, não custo
+  var lanc = custos.filter(function(c){
+                return c.obra === o.nome &&
+                       !(c.tipo === "Mao de Obra" && c.executadoPor && c.executadoPor !== "funcionario");
+              })
                    .reduce(function(s,c){ return s + parseFloat(c.valor||0); }, 0);
   if (lanc > 0) return lanc;
   if (o.custoOrcado && o.custoOrcado > 0) return parseFloat(o.custoOrcado);
