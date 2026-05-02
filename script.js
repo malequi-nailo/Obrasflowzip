@@ -928,14 +928,19 @@ function enviarParaCustos() {
   ];
   // MO de funcionários = custo real
   if(subMaoFunc>0) itens.push({obra:o.numOrc,tipo:"Mao de Obra",desc:"M.O. Funcionários",valor:subMaoFunc,data:hoje,executadoPor:"funcionario"});
-  // MO de sócios = registrada com executadoPor = nome (não é custo operacional)
+  // MO de sócios: registrada com executadoPor = nome para rastrear,
+  // mas na apuração do pró-labore entra como faturamento (não é custo dedutível)
+  var totalMoSoc = 0;
   Object.keys(subMaoSocios).forEach(function(nome){
-    if(subMaoSocios[nome]>0) itens.push({obra:o.numOrc,tipo:"Mao de Obra",desc:"M.O. Sócio ("+nome+")",valor:subMaoSocios[nome],data:hoje,executadoPor:nome});
+    if(subMaoSocios[nome]>0){
+      itens.push({obra:o.numOrc,tipo:"Mao de Obra",desc:"M.O. Sócios",valor:subMaoSocios[nome],data:hoje,executadoPor:nome});
+      totalMoSoc += subMaoSocios[nome];
+    }
   });
 
   for(var i=0;i<itens.length;i++) if(itens[i].valor>0) custos.push(itens[i]);
   salvar("custos",custos);
-  alert("Itens enviados para Custos de Obra!\nM.O. Funcionários: R$ "+subMaoFunc.toFixed(2)+"\nM.O. Sócios: R$ "+(o.subMao-subMaoFunc).toFixed(2)+" (não conta como custo)");
+  alert("Itens enviados para Custos de Obra!\nM.O. Funcionários (custo): R$ "+subMaoFunc.toFixed(2)+"\nM.O. Sócios (faturamento/lucro): R$ "+totalMoSoc.toFixed(2));
 }
 
 function telaCustos() {
@@ -1229,34 +1234,39 @@ function telaProlabore() {
 
 function _calcularSobraProlabore() {
   var entradas=0,saidas=0,folhaLanc=0,totalCustosP=0,maoObraCusto=0,totalFolha=0;
-  var moSocios={}; // { nomeSocio: valor }
-  var lancMes = getLancsMes(getMesAtivo());
+  var totalMoSocios=0; // MO dos sócios → entra como faturamento (lucro a dividir)
+  var mesAtivo = getMesAtivo();
+  var lancMes = getLancsMes(mesAtivo);
   for(var i=0;i<lancMes.length;i++){
     var l=lancMes[i];
     if(l.tipo==="entrada") entradas+=l.valor;
     else if(l.tipo==="folha") folhaLanc+=l.valor;
     else saidas+=l.valor;
   }
+  // Filtra custos apenas do mês ativo — evita MO de meses anteriores aparecerem
   for(var i=0;i<custos.length;i++) {
     var c=custos[i];
+    if (c.data && mesAtivo && !c.data.startsWith(mesAtivo)) continue;
     if(c.tipo === "Mao de Obra") {
       var ep = c.executadoPor || "funcionario";
       if(ep === "funcionario") {
-        maoObraCusto += c.valor; // custo real
+        maoObraCusto += c.valor; // custo real da empresa
       } else {
-        moSocios[ep] = (moSocios[ep]||0) + c.valor; // pró-labore do sócio
+        totalMoSocios += c.valor; // faturamento dos sócios → vai para lucro a dividir
       }
     } else {
       totalCustosP += c.valor;
     }
   }
+  // MO dos sócios soma ao faturamento — aumenta a sobra que é dividida como lucro
+  entradas += totalMoSocios;
   for(var i=0;i<funcionarios.length;i++) totalFolha+=funcionarios[i].custoTotal;
   totalFolha += folhaLanc;
   if (totalFolha < maoObraCusto) totalFolha = maoObraCusto;
   var outras=saidas-totalCustosP; if(outras<0) outras=0;
   var sobra=entradas-(totalCustosP+totalFolha+outras);
   return {entradas:entradas, totalCustosP:totalCustosP, totalFolha:totalFolha, outras:outras, sobra:sobra,
-          maoObraCusto:maoObraCusto, moSocios:moSocios,
+          maoObraCusto:maoObraCusto, totalMoSocios:totalMoSocios,
           folhaReal:funcionarios.reduce(function(a,f){return a+(f.custoTotal||0);},0)+folhaLanc};
 }
 
@@ -1330,24 +1340,18 @@ function renderProlabore() {
       avisoMao = '<p style="font-size:0.75rem;color:#888;margin-top:4px">↳ Inclui R$ '+d.maoObraCusto.toFixed(2)+' de M.O. de funcionários (estimativa do orçamento).</p>';
     }
   }
-  // MO de sócios — mostrar separado
-  var htmlMoSocios = "";
-  var totalMoSocios = 0;
-  if (d.moSocios) {
-    Object.keys(d.moSocios).forEach(function(nome){
-      totalMoSocios += d.moSocios[nome];
-      htmlMoSocios += '<p>🤝 M.O. <strong>'+nome+'</strong> (pró-labore obra): <span style="color:#2e7d32;font-weight:bold">R$ '+d.moSocios[nome].toFixed(2)+'</span></p>';
-    });
-  }
-  if (htmlMoSocios) htmlMoSocios = '<div style="margin-top:6px;padding:8px;background:#f1f8f1;border-radius:8px;border-left:3px solid #43a047">'+htmlMoSocios+'<p style="font-size:0.75rem;color:#888;margin-top:2px">↳ M.O. de sócios não entra nos custos — já é remuneração direta pelo serviço.</p></div>';
+  // Nota de MO dos sócios dentro do faturamento
+  var notaMoSocios = d.totalMoSocios > 0
+    ? '<p style="font-size:0.75rem;color:#2e7d32;margin-top:2px">↳ Inclui R$ '+d.totalMoSocios.toFixed(2)+' de M.O. dos sócios (faturamento — dividido como lucro)</p>'
+    : '';
 
   html += '<div class="card" style="background:#f0f7ff;">'
     +'<h3>Dados Automáticos</h3><hr/>'
     +'<p>Faturamento: <strong style="color:green">R$ '+d.entradas.toFixed(2)+'</strong></p>'
-    +'<p>Custos de Obra (sem M.O. sócios): <strong style="color:red">R$ '+d.totalCustosP.toFixed(2)+'</strong></p>'
+    +notaMoSocios
+    +'<p>Custos de Obra: <strong style="color:red">R$ '+d.totalCustosP.toFixed(2)+'</strong></p>'
     +'<p>Folha / M.O. Funcionários: <strong style="color:red">R$ '+d.totalFolha.toFixed(2)+'</strong></p>'
     +avisoMao
-    +htmlMoSocios
     +'<p>Outras Saídas: <strong style="color:red">R$ '+d.outras.toFixed(2)+'</strong></p>'
     +'<hr/><p style="font-size:1.05rem;color:'+corSobra+'"><strong>Sobra para distribuir: R$ '+d.sobra.toFixed(2)+'</strong></p>'
     +'</div>';
