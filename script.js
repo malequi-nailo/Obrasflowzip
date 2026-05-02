@@ -828,6 +828,14 @@ function salvarOrcamento() {
   var base     = o.subMat + o.subMao + o.taxaAdm + o.extras;
   var total    = base * (1 + margem/100);
 
+  // Calcula parcela de MO dos sócios para excluir do custo (é faturamento)
+  var _moSociosTotal = 0;
+  maoDeObra.forEach(function(s){
+    var ep = s.executadoPor || "funcionario";
+    if (ep !== "funcionario") _moSociosTotal += (s.qtd * s.unit);
+  });
+  var custoSemSocios = base - _moSociosTotal; // custo real sem MO dos sócios
+
   var registro = {
     numOrc: numOrc, cliente: cliente, endereco: endereco, descServ: descServ,
     prazo: prazo, garantia: garantia, margem: margem, percEntrada: percEnt,
@@ -836,7 +844,8 @@ function salvarOrcamento() {
     maoDeObra: JSON.parse(JSON.stringify(maoDeObra)),
     subMat: o.subMat, subMao: o.subMao, taxaAdm: o.taxaAdm, extras: o.extras,
     base: base, total: total,
-    custoObra: base, custoTotal: base, valorTotal: total,
+    moSociosTotal: _moSociosTotal,
+    custoObra: custoSemSocios, custoTotal: custoSemSocios, valorTotal: total,
     data: new Date().toISOString().split("T")[0],
     criadoPor: usuarioAtual ? usuarioAtual.nome : ""
   };
@@ -1939,7 +1948,11 @@ function renderRelatorio() {
   if(!el) return;
   var mes=document.getElementById("mesSelecionado").value;
   if(!mes) return;
-  var custosMes=custos.filter(function(c){ return c.data&&c.data.startsWith(mes); });
+  // Exclui MO dos sócios dos custos — ela entra como faturamento, não despesa
+  var custosMes=custos.filter(function(c){
+    return c.data&&c.data.startsWith(mes) &&
+           !(c.tipo==="Mao de Obra" && c.executadoPor && c.executadoPor!=="funcionario");
+  });
   var totalCustoMes=custosMes.reduce(function(s,c){ return s+c.valor; },0);
   var obrasLista=window.obras||[];
   var obrasMes=obrasLista.filter(function(o){ return o.data&&o.data.startsWith(mes); });
@@ -2563,14 +2576,16 @@ function adicionarObra() {
 // usa o custo orçado vindo do orçamento vinculado (se houver).
 function custoTotalDaObra(o) {
   // Exclui MO dos sócios (executadoPor != "funcionario") — ela é faturamento, não custo
+  // Matching por nome da obra OU pelo numOrc (ambos usados em enviarParaCustos)
   var lanc = custos.filter(function(c){
-                return c.obra === o.nome &&
+                return (c.obra === o.nome || c.obra === o.orc) &&
                        !(c.tipo === "Mao de Obra" && c.executadoPor && c.executadoPor !== "funcionario");
               })
                    .reduce(function(s,c){ return s + parseFloat(c.valor||0); }, 0);
   if (lanc > 0) return lanc;
   if (o.custoOrcado && o.custoOrcado > 0) return parseFloat(o.custoOrcado);
   // Fallback: tenta achar pelo número do orçamento (global ou dentro do cliente)
+  // custoTotal/custoObra no orçamento já são gravados sem MO dos sócios (desde v29)
   var oOrc = (orcamentos||[]).find(function(x){ return x.numOrc === o.orc; });
   if (!oOrc) {
     var cli = clientes.find(function(x){ return x.nome === o.cliente; });
@@ -2584,7 +2599,20 @@ function custoTotalDaObra(o) {
       oOrc = orcs.find(function(x){ return x.numOrc === o.orc; });
     }
   }
-  if (oOrc) return parseFloat(oOrc.custoTotal || oOrc.custoObra || oOrc.base || 0) || 0;
+  if (oOrc) {
+    // Se o orçamento tem moSociosTotal já descontado, usa custoTotal diretamente
+    // Caso contrário (orçamentos antigos), subtrai moSociosTotal se disponível
+    var custo = parseFloat(oOrc.custoTotal || oOrc.custoObra || oOrc.base || 0) || 0;
+    if (!oOrc.moSociosTotal && oOrc.base) {
+      // Orçamento antigo: recalcula MO sócios a partir da lista de maoDeObra salva
+      var moSoc = 0;
+      (oOrc.maoDeObra || []).forEach(function(s){
+        if ((s.executadoPor||"funcionario") !== "funcionario") moSoc += (s.qtd*s.unit);
+      });
+      custo = Math.max(0, custo - moSoc);
+    }
+    return custo;
+  }
   return 0;
 }
 
