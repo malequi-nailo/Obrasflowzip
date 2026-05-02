@@ -33,6 +33,53 @@ function salvar(chave, dados) {
     .catch(function(e){ console.error("Erro ao salvar "+chave+":", e); });
 }
 
+// Comprime foto base64 para max largura/altura e qualidade JPEG
+function comprimirFoto(base64, maxW, maxH, quality, callback) {
+  var img = new Image();
+  img.onload = function() {
+    var ratio = Math.min(maxW / img.width, maxH / img.height, 1);
+    var canvas = document.createElement('canvas');
+    canvas.width  = Math.round(img.width  * ratio);
+    canvas.height = Math.round(img.height * ratio);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    callback(canvas.toDataURL('image/jpeg', quality));
+  };
+  img.onerror = function() { callback(base64); }; // fallback sem compressão
+  img.src = base64;
+}
+
+// Salva uma entrada do diário como documento individual no Firestore
+// Chave única: data + orc — evita conflito de gravação entre usuários
+function salvarEntradaDiario(reg) {
+  var key = (reg.data + "__" + reg.orc).replace(/[^a-zA-Z0-9_-]/g, "_");
+  return db.collection("diario_entries").doc(key).set(reg)
+    .catch(function(e) {
+      console.error("Erro ao salvar entrada diário:", e);
+      alert("Erro ao salvar. Verifique a conexão e tente novamente.");
+    });
+}
+
+var _listenerDiarioAtivo = false;
+
+// Listener em tempo real: qualquer alteração no Firestore atualiza o array local
+function iniciarListenersDiario() {
+  if (_listenerDiarioAtivo) return;
+  _listenerDiarioAtivo = true;
+
+  db.collection("diario_entries").onSnapshot(function(snap) {
+    diario = [];
+    snap.forEach(function(doc) { diario.push(doc.data()); });
+    try { renderDiarioHoje(); } catch(e) {}
+  }, function(err) { console.error("Listener diário:", err); });
+
+  db.collection("dados").doc("registros").onSnapshot(function(doc) {
+    if (doc.exists && doc.data().lista) {
+      registros = doc.data().lista;
+      try { renderRegistros(); } catch(e) {}
+    }
+  }, function(err) { console.error("Listener registros:", err); });
+}
+
 function carregarTodosDados(callback) {
   var chaves = ["custos","clientes","tabelaMateriais","funcionarios","obras","usuariosApp","lancamentos","diario","registros","reunioes","orcamentos","configSocios"];
   var total = chaves.length, concluidos = 0;
@@ -100,6 +147,7 @@ function fazerLogin() {
         var bn = document.getElementById("bottomNav"); if(bn) bn.style.display = "none";
         document.querySelectorAll('.pagina').forEach(function(pg){ pg.classList.remove('ativa'); });
 
+        iniciarListenersDiario();
         renderHomeFuncionario();
         return; // Para aqui — não executa o login normal
       }
@@ -130,6 +178,7 @@ function fazerLogin() {
       document.getElementById('pag-inicio').classList.add('ativa');
       document.getElementById('nav-inicio').classList.add('ativo');
       document.getElementById('conteudo').style.display = 'none';
+      iniciarListenersDiario();
       try { atualizarDashboard(); } catch(e) { console.error("Erro dashboard:", e); }
     });
   }).catch(function(e) {
@@ -1968,8 +2017,11 @@ function previewFotos(input) {
   files.forEach(function(file){
     var reader = new FileReader();
     reader.onload = function(e){
-      fotosDiarioBase64.push(e.target.result);
-      renderPreviewFotos();
+      // Comprime para max 900x900, qualidade 0.65 — mantém tamanho seguro para Firestore
+      comprimirFoto(e.target.result, 900, 900, 0.65, function(compressed) {
+        fotosDiarioBase64.push(compressed);
+        renderPreviewFotos();
+      });
     };
     reader.readAsDataURL(file);
   });
@@ -2016,11 +2068,15 @@ function salvarDiarioHoje() {
   if(!cliente||!orc){alert("Selecione cliente e orcamento!");return;}
   if(!texto&&!fotosDiarioBase64.length){alert("Adicione anotacao ou foto!");return;}
   var hoje = new Date().toISOString().split("T")[0];
-  var reg  = {cliente:cliente,orc:orc,data:hoje,texto:texto,fotos:fotosDiarioBase64.slice(),fechado:false};
-  var idx  = diario.findIndex(function(d){ return d.data===hoje&&d.orc===orc; });
+  var reg  = {cliente:cliente, orc:orc, data:hoje, texto:texto,
+              fotos:fotosDiarioBase64.slice(), fechado:false,
+              salvoPor: usuarioAtual ? usuarioAtual.nome : ""};
+  // Salva como documento individual — sem risco de sobrescrever dados de outro usuário
+  salvarEntradaDiario(reg);
+  // Atualiza array local (o onSnapshot também vai atualizar, mas antecipa)
+  var idx = diario.findIndex(function(d){ return d.data===hoje&&d.orc===orc; });
   if(idx>=0) diario[idx]=reg; else diario.push(reg);
-  salvar("diario",diario);
-  alert("Anotacao salva!");
+  alert("Anotação salva!");
   renderDiarioHoje();
 }
 
@@ -2031,18 +2087,39 @@ function fecharExpediente() {
   if(!cliente||!orc){alert("Selecione cliente e orcamento!");return;}
   if(!confirm("Fechar expediente de hoje para "+orc+" - "+cliente+"?")) return;
   var hoje = new Date().toISOString().split("T")[0];
-  var reg  = {cliente:cliente,orc:orc,data:hoje,texto:texto,fotos:fotosDiarioBase64.slice(),fechado:true};
-  var idx  = diario.findIndex(function(d){ return d.data===hoje&&d.orc===orc; });
+  var reg  = {cliente:cliente, orc:orc, data:hoje, texto:texto,
+              fotos:fotosDiarioBase64.slice(), fechado:true,
+              salvoPor: usuarioAtual ? usuarioAtual.nome : ""};
+  // Salva entrada do diário como doc individual
+  salvarEntradaDiario(reg);
+  // Atualiza array local
+  var idx = diario.findIndex(function(d){ return d.data===hoje&&d.orc===orc; });
   if(idx>=0) diario[idx]=reg; else diario.push(reg);
-  var idxR = registros.findIndex(function(r){ return r.orc===orc; });
-  if(idxR<0){
-    registros.push({cliente:cliente,orc:orc,dias:[reg]});
-  } else {
-    var dIdx=registros[idxR].dias.findIndex(function(d){ return d.data===hoje; });
-    if(dIdx>=0) registros[idxR].dias[dIdx]=reg; else registros[idxR].dias.push(reg);
-  }
-  salvar("diario",diario);
-  salvar("registros",registros);
+
+  // Para registros: lê a versão mais recente do Firestore antes de salvar
+  // evita que um usuário sobrescreva os registros do outro
+  db.collection("dados").doc("registros").get().then(function(doc) {
+    var regAtual = (doc.exists && doc.data().lista) ? doc.data().lista : registros;
+    var idxR = regAtual.findIndex(function(r){ return r.orc===orc; });
+    if(idxR<0){
+      regAtual.push({cliente:cliente, orc:orc, dias:[reg]});
+    } else {
+      var dIdx = regAtual[idxR].dias.findIndex(function(d){ return d.data===hoje; });
+      if(dIdx>=0) regAtual[idxR].dias[dIdx]=reg; else regAtual[idxR].dias.push(reg);
+    }
+    registros = regAtual;
+    salvar("registros", registros);
+  }).catch(function() {
+    // fallback: salva com dados em memória
+    var idxR = registros.findIndex(function(r){ return r.orc===orc; });
+    if(idxR<0){ registros.push({cliente:cliente,orc:orc,dias:[reg]}); }
+    else {
+      var dIdx=registros[idxR].dias.findIndex(function(d){ return d.data===hoje; });
+      if(dIdx>=0) registros[idxR].dias[dIdx]=reg; else registros[idxR].dias.push(reg);
+    }
+    salvar("registros",registros);
+  });
+
   fotosDiarioBase64=[];
   document.getElementById("avisoFechamento").style.display="block";
   renderDiarioHoje();
