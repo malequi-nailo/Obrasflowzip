@@ -130,7 +130,7 @@ function fazerLogin() {
       // Normaliza o perfil: aceita variações antigas ("rh", "operador") e
       // qualquer perfil desconhecido cai aqui como funcionário (segurança).
       var p = (usuarioAtual.perfil||"").toString().trim().toLowerCase();
-      if (["master","dono","financeiro"].indexOf(p) === -1) {
+      if (["master","dono","financeiro","marketing"].indexOf(p) === -1) {
         usuarioAtual.perfil = "funcionario";
         p = "funcionario";
       } else {
@@ -152,6 +152,23 @@ function fazerLogin() {
         return; // Para aqui — não executa o login normal
       }
       // ====== FIM FUNCIONÁRIO ======
+
+      // ====== PERFIL MARKETING ======
+      if (p === "marketing") {
+        document.getElementById("telaLogin").style.display = "none";
+        var bu = document.getElementById("barraUsuario"); if(bu) bu.style.display = "none";
+        var mp = document.getElementById("menuPrincipal"); if(mp) mp.style.display = "none";
+        var mg = document.getElementById("menuGestao"); if(mg) mg.style.display = "none";
+        var mf = document.getElementById("menuFinanceiro"); if(mf) mf.style.display = "none";
+        var ad = document.getElementById("aba-dashboard"); if(ad) ad.style.display = "none";
+        var ah = document.getElementById("appHeader"); if(ah) ah.style.display = "none";
+        var bn = document.getElementById("bottomNav"); if(bn) bn.style.display = "none";
+        document.querySelectorAll('.pagina').forEach(function(pg){ pg.classList.remove('ativa'); });
+
+        renderHomeMarketing();
+        return; // Para aqui — não executa o login normal
+      }
+      // ====== FIM MARKETING ======
 
       // Login normal para outros perfis
       document.getElementById("telaLogin").style.display = "none";
@@ -266,6 +283,9 @@ function verificarPermissao(modulo) {
   if(usuarioAtual.perfil==="funcionario") {
     return (modulo==="diario" || modulo==="ponto" || modulo==="folhaPonto");
   }
+  if(usuarioAtual.perfil==="marketing") {
+    return (modulo==="leads" || modulo==="campanhas" || modulo==="dashboardMarketing" || modulo==="participacaoMarketing");
+  }
   return false;
 }
 
@@ -298,6 +318,7 @@ function telaGerenciarUsuarios() {
   +'<option value="dono">👷 Dono</option>'
   +'<option value="financeiro">💰 Financeiro</option>'
   +'<option value="funcionario">🛠️ Funcionário</option>'
+  +'<option value="marketing">📣 Marketing</option>'
   +'</select>'
   +'<button onclick="criarUsuario()">+ Criar Usuario</button>'
   +'</div>'
@@ -362,6 +383,7 @@ function rotuloPerfil(p) {
   if(p==="dono")        return {cor:"#fb8c00", label:"👷 Dono"};
   if(p==="financeiro")  return {cor:"#43a047", label:"💰 Financeiro"};
   if(p==="funcionario") return {cor:"#7c3aed", label:"🛠️ Funcionário"};
+  if(p==="marketing")   return {cor:"#e91e63", label:"📣 Marketing"};
   return {cor:"#888", label:p||"—"};
 }
 
@@ -457,6 +479,7 @@ function editarUsuario(idx) {
       +'<option value="dono"'+(u.perfil==="dono"?" selected":"")+'>👷 Dono</option>'
       +'<option value="financeiro"'+(u.perfil==="financeiro"?" selected":"")+'>💰 Financeiro</option>'
       +'<option value="funcionario"'+(u.perfil==="funcionario"?" selected":"")+'>🛠️ Funcionário</option>'
+      +'<option value="marketing"'+(u.perfil==="marketing"?" selected":"")+'>📣 Marketing</option>'
       +'</select>')
     +'<div style="display:flex;gap:8px;margin-top:6px">'
     +'<button onclick="document.getElementById(\'modalEditUser\').remove()" style="flex:1;background:#e5e7eb;color:#374151">Cancelar</button>'
@@ -1144,7 +1167,13 @@ function _htmlPastaHistorico(mes, lista, mostrarItens) {
 
 function telaFinanceiro() {
   var somenteLeitura = !podeEditar("financeiro");
+  var podeVerMarketing = (usuarioAtual && (usuarioAtual.perfil==="master" || usuarioAtual.perfil==="financeiro"));
   var html = '<h2>Financeiro <span style="font-size:0.8rem;color:#888;font-weight:normal">'+getMesLabel(getMesAtivo())+'</span></h2>';
+  if (podeVerMarketing) {
+    html += '<div style="margin-bottom:16px">'
+      +'<button onclick="abrirAbaMarketingFinanceiro()" style="background:linear-gradient(135deg,#e91e63,#c2185b);color:white;border:none;border-radius:12px;padding:12px 20px;font-size:0.9rem;font-weight:700;cursor:pointer;width:100%;box-shadow:0 4px 12px rgba(233,30,99,0.3)">📣 Ver Painel de Marketing</button>'
+      +'</div>';
+  }
   if(somenteLeitura){
     html += '<div class="card" style="background:#fff8e1;border-left:4px solid #fb8c00"><p style="margin:0;font-size:0.85rem">🔒 <strong>Modo somente-leitura.</strong> Seu perfil pode visualizar o financeiro, mas não pode adicionar ou editar lançamentos.</p></div>';
   } else {
@@ -1159,6 +1188,127 @@ function telaFinanceiro() {
   html += '<div id="listaLancamentos"></div><div id="resumoFinanceiro"></div>';
   html += '<div id="historicoFinanceiro"></div>';
   return html;
+}
+
+function abrirAbaMarketingFinanceiro() {
+  var conteudo = document.getElementById("conteudo");
+  var conteudoInterno = document.getElementById("conteudo-interno");
+  if (!conteudo || !conteudoInterno) return;
+  conteudo.style.display = "block";
+  document.querySelectorAll(".pagina").forEach(function(p){ p.classList.remove("ativa"); });
+  conteudoInterno.innerHTML = '<div class="card"><p>Carregando dados de marketing...</p></div>';
+
+  var mes = getMesAtivo();
+  var ano = mes.split("-")[0];
+  var mesNum = mes.split("-")[1];
+
+  Promise.all([
+    db.collection("leads").where("ano","==",ano).where("mes","==",mesNum).get(),
+    db.collection("campanhas").where("ano","==",ano).where("mes","==",mesNum).get()
+  ]).then(function(results) {
+    var leadsSnap = results[0];
+    var campSnap  = results[1];
+
+    var leads = []; leadsSnap.forEach(function(d){ leads.push(d.data()); });
+    var camps = []; campSnap.forEach(function(d){ camps.push(d.data()); });
+
+    var totalLeads    = leads.length;
+    var leadsNovos    = leads.filter(function(l){ return l.status==="Novo"; }).length;
+    var leadsContato  = leads.filter(function(l){ return l.status==="Em Contato"; }).length;
+    var leadsOrc      = leads.filter(function(l){ return l.status==="Orçamento Enviado"; }).length;
+    var leadsFechados = leads.filter(function(l){ return l.status==="Fechado"; }).length;
+    var leadsPerdidos = leads.filter(function(l){ return l.status==="Perdido"; }).length;
+    var taxaConv      = totalLeads > 0 ? ((leadsFechados/totalLeads)*100).toFixed(1) : "0.0";
+
+    var totalInvest = 0;
+    camps.forEach(function(c){ totalInvest += parseFloat(c.valorInvestido||0); });
+    var totalLeadsCamp = 0;
+    camps.forEach(function(c){ totalLeadsCamp += parseInt(c.leadsGerados||0); });
+    var custoMedio = totalLeadsCamp > 0 ? (totalInvest/totalLeadsCamp).toFixed(2) : "0.00";
+
+    // Melhor canal por leads gerados
+    var porCanal = {};
+    camps.forEach(function(c){
+      var canal = c.canal || "Outro";
+      porCanal[canal] = (porCanal[canal]||0) + parseInt(c.leadsGerados||0);
+    });
+    var melhorCanal = "—";
+    var melhorQtd   = 0;
+    Object.keys(porCanal).forEach(function(k){
+      if (porCanal[k] > melhorQtd) { melhorQtd = porCanal[k]; melhorCanal = k; }
+    });
+
+    // Lucro líquido do mês (baseado em lançamentos)
+    var d = _calcularSobraProlabore();
+    var lucroLiquido = d.sobra > 0 ? d.sobra : 0;
+    var participacaoMkt = lucroLiquido * 0.10;
+
+    // Pipeline visual
+    var pipelineTotal = leadsNovos + leadsContato + leadsOrc + leadsFechados;
+    function barPipeline(label, qtd, cor) {
+      var pct = pipelineTotal > 0 ? Math.round((qtd/pipelineTotal)*100) : 0;
+      return '<div style="margin-bottom:12px">'
+        +'<div style="display:flex;justify-content:space-between;font-size:0.82rem;margin-bottom:4px">'
+        +'<span style="font-weight:600;color:#374151">'+label+'</span>'
+        +'<span style="font-weight:700;color:'+cor+'">'+qtd+'</span>'
+        +'</div>'
+        +'<div style="background:#E5E7EB;border-radius:6px;height:10px;overflow:hidden">'
+        +'<div style="background:'+cor+';height:100%;border-radius:6px;width:'+pct+'%;transition:width 0.4s"></div>'
+        +'</div>'
+        +'</div>';
+    }
+
+    var html = '<div style="padding:0 0 8px">'
+      +'<div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">'
+      +'<button onclick="abrirModulo(\'financeiro\')" style="background:#F3F4F6;color:#374151;border:none;border-radius:10px;padding:8px 14px;font-size:0.8rem;font-weight:700;cursor:pointer">← Voltar</button>'
+      +'<h2 style="margin:0;color:#e91e63;font-size:1.1rem">📣 Marketing — '+getMesLabel(mes)+'</h2>'
+      +'</div>'
+
+      // Card 1 — Leads
+      +'<div class="card" style="border-left:4px solid #e91e63">'
+      +'<h3 style="color:#e91e63;margin-bottom:12px">📊 Leads do Mês</h3>'
+      +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'
+      +'<div style="background:#fce4ec;border-radius:10px;padding:12px;text-align:center"><div style="font-size:0.7rem;color:#888;text-transform:uppercase;font-weight:600">Total de Leads</div><div style="font-size:1.8rem;font-weight:900;color:#e91e63">'+totalLeads+'</div></div>'
+      +'<div style="background:#e8f5e9;border-radius:10px;padding:12px;text-align:center"><div style="font-size:0.7rem;color:#888;text-transform:uppercase;font-weight:600">Fechados</div><div style="font-size:1.8rem;font-weight:900;color:#16a34a">'+leadsFechados+'</div></div>'
+      +'<div style="background:#fce8e6;border-radius:10px;padding:12px;text-align:center"><div style="font-size:0.7rem;color:#888;text-transform:uppercase;font-weight:600">Perdidos</div><div style="font-size:1.8rem;font-weight:900;color:#dc2626">'+leadsPerdidos+'</div></div>'
+      +'<div style="background:#e8f0fe;border-radius:10px;padding:12px;text-align:center"><div style="font-size:0.7rem;color:#888;text-transform:uppercase;font-weight:600">Taxa de Conversão</div><div style="font-size:1.8rem;font-weight:900;color:#1a73e8">'+taxaConv+'%</div></div>'
+      +'</div></div>'
+
+      // Card 2 — Campanhas
+      +'<div class="card" style="border-left:4px solid #1a73e8">'
+      +'<h3 style="color:#1a73e8;margin-bottom:12px">💰 Investimento em Campanhas</h3>'
+      +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'
+      +'<div style="background:#e8f0fe;border-radius:10px;padding:12px;text-align:center"><div style="font-size:0.7rem;color:#888;text-transform:uppercase;font-weight:600">Total Investido</div><div style="font-size:1.2rem;font-weight:900;color:#1a73e8">R$ '+totalInvest.toFixed(2)+'</div></div>'
+      +'<div style="background:#EFF6FF;border-radius:10px;padding:12px;text-align:center"><div style="font-size:0.7rem;color:#888;text-transform:uppercase;font-weight:600">Custo por Lead</div><div style="font-size:1.2rem;font-weight:900;color:#1a73e8">R$ '+custoMedio+'</div></div>'
+      +'</div>'
+      +'<div style="margin-top:10px;background:#f0f9ff;border-radius:10px;padding:12px;text-align:center"><div style="font-size:0.7rem;color:#888;text-transform:uppercase;font-weight:600">Melhor Canal</div><div style="font-size:1rem;font-weight:800;color:#1a73e8;margin-top:4px">'+melhorCanal+(melhorQtd>0?' ('+melhorQtd+' leads)':'')+'</div></div>'
+      +'</div>'
+
+      // Card 3 — Pipeline
+      +'<div class="card" style="border-left:4px solid #fb8c00">'
+      +'<h3 style="color:#fb8c00;margin-bottom:12px">🔄 Pipeline de Vendas</h3>'
+      +barPipeline("Novo",leadsNovos,"#9CA3AF")
+      +barPipeline("Em Contato",leadsContato,"#1a73e8")
+      +barPipeline("Orçamento Enviado",leadsOrc,"#fb8c00")
+      +barPipeline("Fechado",leadsFechados,"#16a34a")
+      +'<div style="font-size:0.75rem;color:#9CA3AF;margin-top:4px">'+leadsPerdidos+' lead(s) perdido(s) fora do pipeline ativo</div>'
+      +'</div>'
+
+      // Card 4 — Participação
+      +'<div class="card" style="border-left:4px solid #7c3aed;background:linear-gradient(135deg,#faf5ff,#f3e8ff)">'
+      +'<h3 style="color:#7c3aed;margin-bottom:12px">💜 Participação do Sócio Marketing</h3>'
+      +'<div style="margin-bottom:8px;font-size:0.9rem"><span style="color:#6B7280">Lucro líquido do mês:</span> <strong style="color:#1F2937">R$ '+lucroLiquido.toFixed(2)+'</strong></div>'
+      +'<div style="margin-bottom:8px;font-size:0.9rem"><span style="color:#6B7280">Participação (10%):</span> <strong style="color:#7c3aed;font-size:1.1rem">R$ '+participacaoMkt.toFixed(2)+'</strong></div>'
+      +'<div style="background:#fce4ec;border-radius:10px;padding:10px;margin-top:10px;border-left:3px solid #e91e63">'
+      +'<p style="margin:0;font-size:0.82rem;color:#c2185b;font-weight:600">⚠️ Atenção: descontar R$ '+participacaoMkt.toFixed(2)+' na distribuição de lucro dos sócios.</p>'
+      +'</div></div>'
+      +'</div>';
+
+    conteudoInterno.innerHTML = html;
+    window.scrollTo(0,0);
+  }).catch(function(err){
+    conteudoInterno.innerHTML = '<div class="card"><h2>Erro ao carregar marketing</h2><p>'+(err && err.message ? err.message : err)+'</p></div>';
+  });
 }
 
 function adicionarLancamento() {
@@ -3323,6 +3473,698 @@ function formatarMesBR(mes) {
 }
 
 // ====== FIM FOLHA DE PONTO ======
+
+// =========================================================
+// ====== MÓDULO MARKETING ======
+// =========================================================
+
+var _leadsMarketing = [];
+var _campanhasMarketing = [];
+
+function renderHomeMarketing() {
+  var conteudo = document.getElementById("conteudo");
+  if (!conteudo) return;
+  conteudo.style.display = "block";
+  conteudo.innerHTML =
+    '<div style="background:linear-gradient(135deg,#e91e63,#c2185b);padding:20px 16px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px">'
+    +'<div style="display:flex;align-items:center;gap:12px;min-width:0">'
+    +avatarHTML(usuarioAtual, 48)
+    +'<div style="min-width:0">'
+    +'<p style="color:rgba(255,255,255,0.75);font-size:0.8rem;margin:0">Bem-vindo</p>'
+    +'<h2 style="color:white;margin:4px 0 0;font-size:1.1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(usuarioAtual.nome||"")+'</h2>'
+    +'<p style="color:rgba(255,255,255,0.7);font-size:0.75rem;margin:2px 0 0">📣 Marketing</p>'
+    +'</div></div>'
+    +'<button onclick="fazerLogout()" style="background:rgba(255,255,255,0.2);color:white;border:none;border-radius:10px;padding:8px 12px;font-size:0.8rem;cursor:pointer;flex-shrink:0">Sair</button>'
+    +'</div>'
+    +'<div style="padding:20px 16px;display:grid;grid-template-columns:1fr 1fr;gap:14px">'
+    +'<div onclick="abrirTelaMarketing(\'leads\')" style="background:white;border-radius:16px;padding:22px 12px;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,0.08);cursor:pointer;border-top:3px solid #e91e63">'
+    +'<div style="font-size:2rem">🎯</div>'
+    +'<div style="font-weight:700;margin-top:8px;color:#1F2937;font-size:0.95rem">Leads</div>'
+    +'<div style="font-size:0.72rem;color:#9CA3AF;margin-top:4px">Cadastrar e listar</div>'
+    +'</div>'
+    +'<div onclick="abrirTelaMarketing(\'campanhas\')" style="background:white;border-radius:16px;padding:22px 12px;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,0.08);cursor:pointer;border-top:3px solid #1a73e8">'
+    +'<div style="font-size:2rem">📢</div>'
+    +'<div style="font-weight:700;margin-top:8px;color:#1F2937;font-size:0.95rem">Campanhas</div>'
+    +'<div style="font-size:0.72rem;color:#9CA3AF;margin-top:4px">Investimentos e canais</div>'
+    +'</div>'
+    +'<div onclick="abrirTelaMarketing(\'dashboard\')" style="background:white;border-radius:16px;padding:22px 12px;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,0.08);cursor:pointer;border-top:3px solid #16a34a">'
+    +'<div style="font-size:2rem">📊</div>'
+    +'<div style="font-weight:700;margin-top:8px;color:#1F2937;font-size:0.95rem">Meu Dashboard</div>'
+    +'<div style="font-size:0.72rem;color:#9CA3AF;margin-top:4px">Resumo do mês</div>'
+    +'</div>'
+    +'<div onclick="abrirTelaMarketing(\'participacao\')" style="background:white;border-radius:16px;padding:22px 12px;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,0.08);cursor:pointer;border-top:3px solid #7c3aed">'
+    +'<div style="font-size:2rem">💜</div>'
+    +'<div style="font-weight:700;margin-top:8px;color:#1F2937;font-size:0.95rem">Minha Participação</div>'
+    +'<div style="font-size:0.72rem;color:#9CA3AF;margin-top:4px">Seu % do lucro</div>'
+    +'</div>'
+    +'</div>'
+    +'<div id="painelMarketing" style="padding:0 16px 24px"></div>';
+}
+
+function abrirTelaMarketing(tela) {
+  var painel = document.getElementById("painelMarketing");
+  if (!painel) return;
+  var btnVoltar = '<div style="margin:6px 0 12px"><button onclick="renderHomeMarketing()" style="background:#F3F4F6;color:#374151;border:none;border-radius:10px;padding:8px 14px;font-size:0.8rem;font-weight:700;cursor:pointer">← Voltar</button></div>';
+  painel.innerHTML = btnVoltar + '<div id="conteudo-marketing">Carregando...</div>';
+  window.scrollTo(0, 0);
+  var mes = getMesAtivo();
+  var ano = mes.split("-")[0];
+  var mesNum = mes.split("-")[1];
+
+  if (tela === "leads") {
+    renderTelaLeads(painel, btnVoltar, mes, ano, mesNum);
+  } else if (tela === "campanhas") {
+    renderTelaCampanhas(painel, btnVoltar, mes, ano, mesNum);
+  } else if (tela === "dashboard") {
+    renderTelaDashboardMarketing(painel, btnVoltar, mes, ano, mesNum);
+  } else if (tela === "participacao") {
+    renderTelaParticipacaoMarketing(painel, btnVoltar);
+  }
+}
+
+// ── TELA LEADS ──
+function renderTelaLeads(painel, btnVoltar, mes, ano, mesNum) {
+  db.collection("leads").orderBy("dataCriacao","desc").get().then(function(snap) {
+    _leadsMarketing = [];
+    snap.forEach(function(d){ _leadsMarketing.push(Object.assign({id: d.id}, d.data())); });
+    painel.innerHTML = btnVoltar + _htmlFormLead() + _htmlListaLeads("", "");
+    window.scrollTo(0,0);
+  }).catch(function(err) {
+    painel.innerHTML = btnVoltar + '<div class="card"><p>Erro ao carregar leads: '+(err.message||err)+'</p></div>';
+  });
+}
+
+function _htmlFormLead() {
+  return '<div class="form-section">'
+    +'<h3 style="color:#e91e63">🎯 Novo Lead</h3>'
+    +'<label>Nome do Cliente</label><input type="text" id="leadNome" placeholder="Ex: João Silva"/>'
+    +'<label>Telefone</label><input type="tel" id="leadTelefone" placeholder="Ex: (11) 99999-9999"/>'
+    +'<label>Cidade</label><input type="text" id="leadCidade" placeholder="Ex: São Paulo"/>'
+    +'<label>Tipo de Serviço de Interesse</label><input type="text" id="leadServico" placeholder="Ex: Instalação elétrica"/>'
+    +'<label>Origem</label>'
+    +'<select id="leadOrigem">'
+    +'<option>Instagram</option><option>Google</option><option>Indicação</option>'
+    +'<option>Placa de Obra</option><option>WhatsApp</option><option>Outro</option>'
+    +'</select>'
+    +'<label>Status</label>'
+    +'<select id="leadStatus">'
+    +'<option>Novo</option><option>Em Contato</option><option>Orçamento Enviado</option>'
+    +'<option>Fechado</option><option>Perdido</option>'
+    +'</select>'
+    +'<label>Observações</label><textarea id="leadObs" rows="2" placeholder="Informações adicionais..."></textarea>'
+    +'<button onclick="salvarLead()" style="background:linear-gradient(135deg,#e91e63,#c2185b);margin-top:8px">💾 Salvar Lead</button>'
+    +'</div>';
+}
+
+function _htmlListaLeads(filtroStatus, filtroOrigem) {
+  var filtros = '<div class="form-section" style="padding:14px">'
+    +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
+    +'<div><label style="margin-top:0">Filtrar por Status</label>'
+    +'<select onchange="filtrarLeads(this.value, document.getElementById(\'filtLeadOrigem\').value)" id="filtLeadStatus">'
+    +'<option value="">Todos</option><option>Novo</option><option>Em Contato</option>'
+    +'<option>Orçamento Enviado</option><option>Fechado</option><option>Perdido</option>'
+    +'</select></div>'
+    +'<div><label style="margin-top:0">Filtrar por Origem</label>'
+    +'<select onchange="filtrarLeads(document.getElementById(\'filtLeadStatus\').value, this.value)" id="filtLeadOrigem">'
+    +'<option value="">Todas</option><option>Instagram</option><option>Google</option>'
+    +'<option>Indicação</option><option>Placa de Obra</option><option>WhatsApp</option><option>Outro</option>'
+    +'</select></div>'
+    +'</div></div>';
+
+  var lista = _leadsMarketing;
+  if (filtroStatus) lista = lista.filter(function(l){ return l.status === filtroStatus; });
+  if (filtroOrigem) lista = lista.filter(function(l){ return l.origem === filtroOrigem; });
+
+  if (!lista.length) {
+    return filtros + '<div class="card"><p style="color:#9CA3AF;text-align:center">Nenhum lead encontrado.</p></div>';
+  }
+  var corStatus = {
+    "Novo":"#9CA3AF","Em Contato":"#1a73e8","Orçamento Enviado":"#fb8c00",
+    "Fechado":"#16a34a","Perdido":"#dc2626"
+  };
+  var html = filtros + '<div class="form-section" style="padding:14px"><h3 style="color:#e91e63">📋 Leads ('+lista.length+')</h3>';
+  lista.forEach(function(l){
+    var cor = corStatus[l.status] || "#888";
+    html += '<div style="background:#fafafa;border-radius:10px;padding:12px;margin-bottom:10px;border-left:4px solid '+cor+'">'
+      +'<div style="display:flex;justify-content:space-between;align-items:flex-start">'
+      +'<div style="font-weight:700;color:#1F2937">'+l.nome+'</div>'
+      +'<span style="background:'+cor+';color:white;border-radius:10px;padding:2px 10px;font-size:0.72rem;white-space:nowrap">'+l.status+'</span>'
+      +'</div>'
+      +'<div style="font-size:0.8rem;color:#6B7280;margin-top:4px">📞 '+l.telefone+' | 🏙️ '+l.cidade+'</div>'
+      +'<div style="font-size:0.8rem;color:#6B7280;margin-top:2px">🔧 '+l.servico+' | 📍 '+l.origem+'</div>'
+      +(l.obs?'<div style="font-size:0.78rem;color:#9CA3AF;margin-top:4px">💬 '+l.obs+'</div>':'')
+      +'</div>';
+  });
+  html += '</div>';
+  return html;
+}
+
+function filtrarLeads(filtroStatus, filtroOrigem) {
+  var painel = document.getElementById("painelMarketing");
+  if (!painel) return;
+  var btnVoltar = '<div style="margin:6px 0 12px"><button onclick="renderHomeMarketing()" style="background:#F3F4F6;color:#374151;border:none;border-radius:10px;padding:8px 14px;font-size:0.8rem;font-weight:700;cursor:pointer">← Voltar</button></div>';
+  var novo = painel.innerHTML.indexOf('id="leadNome"') >= 0
+    ? _htmlFormLead() + _htmlListaLeads(filtroStatus, filtroOrigem)
+    : _htmlListaLeads(filtroStatus, filtroOrigem);
+  painel.innerHTML = btnVoltar + novo;
+  if (filtroStatus) { var el = document.getElementById("filtLeadStatus"); if(el) el.value = filtroStatus; }
+  if (filtroOrigem) { var el2 = document.getElementById("filtLeadOrigem"); if(el2) el2.value = filtroOrigem; }
+}
+
+function salvarLead() {
+  var nome     = (document.getElementById("leadNome").value||"").trim();
+  var telefone = (document.getElementById("leadTelefone").value||"").trim();
+  var cidade   = (document.getElementById("leadCidade").value||"").trim();
+  var servico  = (document.getElementById("leadServico").value||"").trim();
+  var origem   = document.getElementById("leadOrigem").value;
+  var status   = document.getElementById("leadStatus").value;
+  var obs      = (document.getElementById("leadObs").value||"").trim();
+  if (!nome || !telefone) { alert("Preencha pelo menos Nome e Telefone!"); return; }
+  var mes = getMesAtivo();
+  var ano = mes.split("-")[0];
+  var mesNum = mes.split("-")[1];
+  var lead = {
+    nome: nome, telefone: telefone, cidade: cidade, servico: servico,
+    origem: origem, status: status, obs: obs,
+    mes: mesNum, ano: ano, mesAno: mes,
+    dataCriacao: new Date().toISOString(),
+    criadoPor: usuarioAtual ? usuarioAtual.nome : ""
+  };
+  db.collection("leads").add(lead).then(function() {
+    alert("Lead salvo com sucesso!");
+    abrirTelaMarketing("leads");
+  }).catch(function(e){ alert("Erro ao salvar: "+e.message); });
+}
+
+// ── TELA CAMPANHAS ──
+function renderTelaCampanhas(painel, btnVoltar, mes, ano, mesNum) {
+  db.collection("campanhas").orderBy("dataCriacao","desc").get().then(function(snap) {
+    _campanhasMarketing = [];
+    snap.forEach(function(d){ _campanhasMarketing.push(Object.assign({id: d.id}, d.data())); });
+    painel.innerHTML = btnVoltar + _htmlFormCampanha() + _htmlListaCampanhas(mes);
+    window.scrollTo(0,0);
+  }).catch(function(err) {
+    painel.innerHTML = btnVoltar + '<div class="card"><p>Erro ao carregar campanhas: '+(err.message||err)+'</p></div>';
+  });
+}
+
+function _htmlFormCampanha() {
+  return '<div class="form-section">'
+    +'<h3 style="color:#1a73e8">📢 Nova Campanha</h3>'
+    +'<label>Nome da Campanha</label><input type="text" id="campNome" placeholder="Ex: Campanha Verão 2025"/>'
+    +'<label>Canal</label>'
+    +'<select id="campCanal">'
+    +'<option>Meta Ads</option><option>Google Ads</option>'
+    +'<option>Instagram Orgânico</option><option>Outro</option>'
+    +'</select>'
+    +'<label>Mês/Ano de Referência</label><input type="month" id="campMesAno"/>'
+    +'<label>Valor Investido (R$)</label><input type="number" id="campValor" placeholder="0.00" step="0.01" oninput="calcularCustoPorLead()"/>'
+    +'<label>Quantidade de Leads Gerados</label><input type="number" id="campLeads" placeholder="0" min="0" oninput="calcularCustoPorLead()"/>'
+    +'<div style="background:#e8f0fe;border-radius:10px;padding:10px;margin-top:8px">'
+    +'<span style="font-size:0.82rem;color:#6B7280">Custo por lead: </span>'
+    +'<strong id="custoPorLeadCalc" style="color:#1a73e8">R$ 0,00</strong>'
+    +'</div>'
+    +'<label>Observações</label><textarea id="campObs" rows="2" placeholder="Detalhes da campanha..."></textarea>'
+    +'<button onclick="salvarCampanha()" style="background:linear-gradient(135deg,#1a73e8,#1557b0);margin-top:8px">💾 Salvar Campanha</button>'
+    +'</div>';
+}
+
+function calcularCustoPorLead() {
+  var val = parseFloat(document.getElementById("campValor").value)||0;
+  var qtd = parseInt(document.getElementById("campLeads").value)||0;
+  var cpl = qtd > 0 ? (val/qtd).toFixed(2) : "0,00";
+  var el = document.getElementById("custoPorLeadCalc");
+  if (el) el.textContent = "R$ "+cpl;
+}
+
+function _htmlListaCampanhas(filtroMes) {
+  var lista = _campanhasMarketing;
+  if (filtroMes) lista = lista.filter(function(c){ return c.mesAno === filtroMes; });
+
+  var nomesMeses = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+  var filtros = '<div class="form-section" style="padding:14px">'
+    +'<label style="margin-top:0">Filtrar por Mês</label>'
+    +'<input type="month" id="filtCampMes" value="'+(filtroMes||getMesAtivo())+'" onchange="filtrarCampanhas(this.value)"/>'
+    +'</div>';
+
+  if (!lista.length) {
+    return filtros + '<div class="card"><p style="color:#9CA3AF;text-align:center">Nenhuma campanha encontrada.</p></div>';
+  }
+
+  var html = filtros + '<div class="form-section" style="padding:14px"><h3 style="color:#1a73e8">📋 Campanhas ('+lista.length+')</h3>';
+  lista.forEach(function(c){
+    var val = parseFloat(c.valorInvestido||0);
+    var qtd = parseInt(c.leadsGerados||0);
+    var cpl = qtd > 0 ? (val/qtd).toFixed(2) : "—";
+    var label = c.mesAno ? getMesLabel(c.mesAno) : "—";
+    html += '<div style="background:#fafafa;border-radius:10px;padding:12px;margin-bottom:10px;border-left:4px solid #1a73e8">'
+      +'<div style="font-weight:700;color:#1F2937">'+c.nome+'</div>'
+      +'<div style="font-size:0.8rem;color:#6B7280;margin-top:4px">📺 '+c.canal+' | 📅 '+label+'</div>'
+      +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px">'
+      +'<div style="background:#e8f0fe;border-radius:8px;padding:8px;text-align:center"><div style="font-size:0.65rem;color:#888">Investido</div><div style="font-weight:700;color:#1a73e8;font-size:0.9rem">R$ '+val.toFixed(2)+'</div></div>'
+      +'<div style="background:#e8f5e9;border-radius:8px;padding:8px;text-align:center"><div style="font-size:0.65rem;color:#888">Leads</div><div style="font-weight:700;color:#16a34a;font-size:0.9rem">'+qtd+'</div></div>'
+      +'<div style="background:#fff8e1;border-radius:8px;padding:8px;text-align:center"><div style="font-size:0.65rem;color:#888">Custo/Lead</div><div style="font-weight:700;color:#fb8c00;font-size:0.9rem">R$ '+cpl+'</div></div>'
+      +'</div>'
+      +(c.obs?'<div style="font-size:0.78rem;color:#9CA3AF;margin-top:6px">💬 '+c.obs+'</div>':'')
+      +'</div>';
+  });
+  html += '</div>';
+  return html;
+}
+
+function filtrarCampanhas(filtroMes) {
+  var painel = document.getElementById("painelMarketing");
+  if (!painel) return;
+  var btnVoltar = '<div style="margin:6px 0 12px"><button onclick="renderHomeMarketing()" style="background:#F3F4F6;color:#374151;border:none;border-radius:10px;padding:8px 14px;font-size:0.8rem;font-weight:700;cursor:pointer">← Voltar</button></div>';
+  painel.innerHTML = btnVoltar + _htmlFormCampanha() + _htmlListaCampanhas(filtroMes);
+  if (filtroMes) { var el = document.getElementById("filtCampMes"); if(el) el.value = filtroMes; }
+}
+
+function salvarCampanha() {
+  var nome    = (document.getElementById("campNome").value||"").trim();
+  var canal   = document.getElementById("campCanal").value;
+  var mesAno  = document.getElementById("campMesAno").value || getMesAtivo();
+  var valor   = parseFloat(document.getElementById("campValor").value)||0;
+  var leads   = parseInt(document.getElementById("campLeads").value)||0;
+  var obs     = (document.getElementById("campObs").value||"").trim();
+  if (!nome || valor <= 0) { alert("Preencha pelo menos o Nome e o Valor Investido!"); return; }
+  var partes = mesAno.split("-");
+  var campanha = {
+    nome: nome, canal: canal, mesAno: mesAno,
+    mes: partes[1]||"", ano: partes[0]||"",
+    valorInvestido: valor, leadsGerados: leads,
+    custoPorLead: leads > 0 ? valor/leads : 0,
+    obs: obs,
+    dataCriacao: new Date().toISOString(),
+    criadoPor: usuarioAtual ? usuarioAtual.nome : ""
+  };
+  db.collection("campanhas").add(campanha).then(function() {
+    alert("Campanha salva com sucesso!");
+    abrirTelaMarketing("campanhas");
+  }).catch(function(e){ alert("Erro ao salvar: "+e.message); });
+}
+
+// ── TELA DASHBOARD MARKETING ──
+function renderTelaDashboardMarketing(painel, btnVoltar, mes, ano, mesNum) {
+  Promise.all([
+    db.collection("leads").where("ano","==",ano).where("mes","==",mesNum).get(),
+    db.collection("campanhas").where("ano","==",ano).where("mes","==",mesNum).get()
+  ]).then(function(results) {
+    var leads = []; results[0].forEach(function(d){ leads.push(d.data()); });
+    var camps = []; results[1].forEach(function(d){ camps.push(d.data()); });
+
+    var total      = leads.length;
+    var fechados   = leads.filter(function(l){ return l.status==="Fechado"; }).length;
+    var taxa       = total > 0 ? ((fechados/total)*100).toFixed(1) : "0.0";
+    var totalInv   = 0; camps.forEach(function(c){ totalInv += parseFloat(c.valorInvestido||0); });
+
+    var porCanal = {};
+    camps.forEach(function(c){
+      var canal = c.canal||"Outro";
+      porCanal[canal] = (porCanal[canal]||0) + parseInt(c.leadsGerados||0);
+    });
+    var melhorCanal = "—", melhorQtd = 0;
+    Object.keys(porCanal).forEach(function(k){
+      if(porCanal[k]>melhorQtd){ melhorQtd=porCanal[k]; melhorCanal=k; }
+    });
+
+    var html = '<div class="form-section">'
+      +'<h3 style="color:#16a34a">📊 Dashboard — '+getMesLabel(mes)+'</h3>'
+      +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px">'
+      +'<div style="background:#fce4ec;border-radius:12px;padding:14px;text-align:center">'
+      +'<div style="font-size:0.68rem;color:#888;text-transform:uppercase;font-weight:600;margin-bottom:4px">Total de Leads</div>'
+      +'<div style="font-size:2rem;font-weight:900;color:#e91e63">'+total+'</div>'
+      +'</div>'
+      +'<div style="background:#e8f5e9;border-radius:12px;padding:14px;text-align:center">'
+      +'<div style="font-size:0.68rem;color:#888;text-transform:uppercase;font-weight:600;margin-bottom:4px">Fechados</div>'
+      +'<div style="font-size:2rem;font-weight:900;color:#16a34a">'+fechados+'</div>'
+      +'</div>'
+      +'<div style="background:#e8f0fe;border-radius:12px;padding:14px;text-align:center">'
+      +'<div style="font-size:0.68rem;color:#888;text-transform:uppercase;font-weight:600;margin-bottom:4px">Taxa de Conversão</div>'
+      +'<div style="font-size:2rem;font-weight:900;color:#1a73e8">'+taxa+'%</div>'
+      +'</div>'
+      +'<div style="background:#fff8e1;border-radius:12px;padding:14px;text-align:center">'
+      +'<div style="font-size:0.68rem;color:#888;text-transform:uppercase;font-weight:600;margin-bottom:4px">Investido</div>'
+      +'<div style="font-size:1.3rem;font-weight:900;color:#fb8c00">R$ '+totalInv.toFixed(2)+'</div>'
+      +'</div>'
+      +'</div>'
+      +'<div style="background:#f0fdf4;border-radius:12px;padding:14px;margin-top:10px;text-align:center">'
+      +'<div style="font-size:0.72rem;color:#888;text-transform:uppercase;font-weight:600">Melhor Canal do Mês</div>'
+      +'<div style="font-size:1.1rem;font-weight:800;color:#16a34a;margin-top:4px">'+melhorCanal+(melhorQtd>0?' — '+melhorQtd+' leads':'')+'</div>'
+      +'</div>'
+      +'</div>';
+
+    painel.innerHTML = btnVoltar + html;
+    window.scrollTo(0,0);
+  }).catch(function(err) {
+    painel.innerHTML = btnVoltar + '<div class="card"><p>Erro ao carregar dashboard: '+(err.message||err)+'</p></div>';
+  });
+}
+
+// ── TELA PARTICIPAÇÃO MARKETING ──
+function renderTelaParticipacaoMarketing(painel, btnVoltar) {
+  var d = _calcularSobraProlabore();
+  var lucroLiquido = d.sobra > 0 ? d.sobra : 0;
+  var participacao = lucroLiquido * 0.10;
+  var mes = getMesAtivo();
+  var ano = mes.split("-")[0];
+  var mesNum = mes.split("-")[1];
+
+  painel.innerHTML = btnVoltar + '<div class="card"><p>Carregando...</p></div>';
+
+  Promise.all([
+    db.collection("configMarketing").where("mes","==",mesNum).where("ano","==",ano).get(),
+    db.collection("campanhas").where("mes","==",mesNum).where("ano","==",ano).get()
+  ]).then(function(results) {
+    var cfgSnap  = results[0];
+    var campSnap = results[1];
+
+    var verbaMensal = 0;
+    if (!cfgSnap.empty) verbaMensal = parseFloat(cfgSnap.docs[0].data().verbaMensal || 0);
+
+    var jaInvestido = 0;
+    campSnap.forEach(function(doc){ jaInvestido += parseFloat(doc.data().valorInvestido || 0); });
+
+    var disponivel = verbaMensal - jaInvestido;
+    var pctUsado   = verbaMensal > 0 ? Math.min((jaInvestido / verbaMensal) * 100, 100) : 0;
+    var corDisp    = disponivel < 0 ? "#dc2626" : "#16a34a";
+
+    // Lista de gastos já lançados no mês
+    var gastosHTML = '';
+    campSnap.forEach(function(doc) {
+      var c = doc.data();
+      gastosHTML += '<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #ede9fe">'
+        +'<div style="min-width:0">'
+        +'<div style="font-size:0.82rem;font-weight:700;color:#374151;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(c.nome||'Gasto')+'</div>'
+        +'<div style="font-size:0.72rem;color:#9CA3AF">'+(c.canal||'')+'</div>'
+        +'</div>'
+        +'<strong style="color:#e91e63;font-size:0.9rem;flex-shrink:0;margin-left:8px">R$ '+parseFloat(c.valorInvestido||0).toFixed(2)+'</strong>'
+        +'</div>';
+    });
+    if (!gastosHTML) gastosHTML = '<p style="color:#9CA3AF;font-size:0.8rem;text-align:center;margin:6px 0">Nenhum gasto registrado neste mês.</p>';
+
+    var htmlVerba = '<div style="background:#faf5ff;border-radius:12px;padding:16px;margin-top:12px;border:2px solid #e9d5ff">'
+      +'<h4 style="margin:0 0 12px;color:#7c3aed;font-size:0.95rem">💰 Verba do Mês</h4>'
+      +'<div style="margin-bottom:8px;font-size:0.88rem"><span style="color:#6B7280">Limite liberado:</span> <strong style="color:#1F2937">R$ '+verbaMensal.toFixed(2)+'</strong></div>'
+      +'<div style="margin-bottom:8px;font-size:0.88rem"><span style="color:#6B7280">Já investido:</span> <strong style="color:#e91e63">R$ '+jaInvestido.toFixed(2)+'</strong></div>'
+      +'<div style="margin-bottom:10px;font-size:0.88rem"><span style="color:#6B7280">Disponível:</span> <strong style="color:'+corDisp+'">R$ '+disponivel.toFixed(2)+'</strong></div>'
+      +'<div style="background:#E5E7EB;border-radius:8px;height:12px;overflow:hidden;margin-bottom:4px">'
+      +'<div style="background:linear-gradient(90deg,#e91e63,#c2185b);height:100%;border-radius:8px;width:'+pctUsado.toFixed(0)+'%;transition:width 0.4s"></div>'
+      +'</div>'
+      +'<div style="font-size:0.72rem;color:#9CA3AF;text-align:right;margin-bottom:10px">'+pctUsado.toFixed(0)+'% utilizado</div>'
+      +(disponivel < 0
+        ? '<div style="background:#fef2f2;border-radius:8px;padding:8px 10px;margin-bottom:10px;border-left:3px solid #dc2626"><p style="margin:0;font-size:0.8rem;color:#dc2626;font-weight:700">⚠️ Verba estourada! R$ '+Math.abs(disponivel).toFixed(2)+' além do limite.</p></div>'
+        : '')
+      +'<button onclick="abrirFormGastoVerba()" style="background:linear-gradient(135deg,#e91e63,#c2185b);color:white;border:none;border-radius:10px;padding:10px 16px;font-size:0.85rem;font-weight:700;cursor:pointer;width:100%;margin-bottom:12px">💸 Registrar Gasto</button>'
+      +'<div id="formGastoVerba"></div>'
+      +'<div style="border-top:1px solid #ede9fe;padding-top:10px;margin-top:2px">'
+      +'<div style="font-size:0.75rem;font-weight:700;color:#7c3aed;text-transform:uppercase;margin-bottom:6px">Gastos do mês</div>'
+      + gastosHTML
+      +'</div>'
+      +'</div>';
+
+    var html = '<div class="form-section">'
+      +'<h3 style="color:#7c3aed">💜 Minha Participação — '+getMesLabel(mes)+'</h3>'
+      + htmlVerba
+      +'<div style="background:#f5f3ff;border-radius:12px;padding:16px;margin-top:12px;border:2px solid #ddd6fe">'
+      +'<div style="margin-bottom:10px">'
+      +'<div style="font-size:0.78rem;color:#6B7280;font-weight:600;text-transform:uppercase;margin-bottom:2px">Lucro Líquido do Mês</div>'
+      +'<div style="font-size:1.5rem;font-weight:800;color:#1F2937">R$ '+lucroLiquido.toFixed(2)+'</div>'
+      +'</div>'
+      +'<div style="margin-bottom:10px">'
+      +'<div style="font-size:0.78rem;color:#6B7280;font-weight:600;text-transform:uppercase;margin-bottom:2px">Sua Porcentagem</div>'
+      +'<div style="font-size:1.5rem;font-weight:800;color:#7c3aed">10%</div>'
+      +'</div>'
+      +'<hr style="border:none;border-top:2px dashed #ddd6fe;margin:12px 0"/>'
+      +'<div>'
+      +'<div style="font-size:0.78rem;color:#6B7280;font-weight:600;text-transform:uppercase;margin-bottom:2px">Valor a Receber</div>'
+      +'<div style="font-size:2.2rem;font-weight:900;color:#7c3aed">R$ '+participacao.toFixed(2)+'</div>'
+      +'</div>'
+      +'</div>'
+      +'<div style="background:#fff8e1;border-radius:10px;padding:12px;margin-top:10px;border-left:3px solid #fb8c00">'
+      +'<p style="margin:0;font-size:0.8rem;color:#92400e">📌 Este valor é calculado automaticamente com base no lucro registrado no módulo Financeiro. Somente leitura.</p>'
+      +'</div>'
+      +'</div>';
+
+    painel.innerHTML = btnVoltar + html;
+    window.scrollTo(0,0);
+  }).catch(function(err) {
+    painel.innerHTML = btnVoltar + '<div class="card"><p>Erro ao carregar: '+(err.message||err)+'</p></div>';
+  });
+}
+
+function abrirFormGastoVerba() {
+  var div = document.getElementById("formGastoVerba");
+  if (!div) return;
+  var mes = getMesAtivo();
+  div.innerHTML = '<div style="background:#fff;border-radius:10px;padding:14px;margin-bottom:10px;border:1px solid #ddd6fe">'
+    +'<div style="font-size:0.8rem;font-weight:700;color:#7c3aed;margin-bottom:10px">💸 Novo Gasto</div>'
+    +'<label style="font-size:0.78rem;color:#6B7280;font-weight:600;display:block;margin-bottom:4px">Descrição</label>'
+    +'<input type="text" id="gastoDesc" placeholder="Ex: Impulsionamento Instagram" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #E5E7EB;font-family:Inter,sans-serif;font-size:0.85rem;margin-bottom:8px"/>'
+    +'<label style="font-size:0.78rem;color:#6B7280;font-weight:600;display:block;margin-bottom:4px">Canal</label>'
+    +'<select id="gastoCanal" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #E5E7EB;font-family:Inter,sans-serif;font-size:0.85rem;margin-bottom:8px">'
+    +'<option>Meta Ads</option><option>Google Ads</option><option>Instagram</option>'
+    +'<option>WhatsApp</option><option>Indicação</option><option>Outro</option>'
+    +'</select>'
+    +'<label style="font-size:0.78rem;color:#6B7280;font-weight:600;display:block;margin-bottom:4px">Valor gasto (R$)</label>'
+    +'<input type="number" id="gastoValor" placeholder="0.00" min="0" step="0.01" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #E5E7EB;font-family:Inter,sans-serif;font-size:0.85rem;margin-bottom:10px"/>'
+    +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
+    +'<button onclick="salvarGastoVerba()" style="background:linear-gradient(135deg,#e91e63,#c2185b);color:white;border:none;border-radius:8px;padding:9px;font-size:0.82rem;font-weight:700;cursor:pointer">💾 Salvar</button>'
+    +'<button onclick="document.getElementById(\'formGastoVerba\').innerHTML=\'\'" style="background:#F3F4F6;color:#374151;border:none;border-radius:8px;padding:9px;font-size:0.82rem;font-weight:700;cursor:pointer">Cancelar</button>'
+    +'</div>'
+    +'</div>';
+  div.scrollIntoView({ behavior: "smooth" });
+}
+
+function salvarGastoVerba() {
+  var desc  = ((document.getElementById("gastoDesc") || {}).value || "").trim();
+  var canal = (document.getElementById("gastoCanal") || {}).value || "Outro";
+  var valor = parseFloat((document.getElementById("gastoValor") || {}).value);
+  if (!desc || isNaN(valor) || valor <= 0) {
+    alert("Preencha a descrição e o valor do gasto.");
+    return;
+  }
+  var mes    = getMesAtivo();
+  var partes = mes.split("-");
+  var ano    = partes[0];
+  var mesNum = partes[1];
+  var gasto = {
+    nome: desc,
+    canal: canal,
+    mesAno: mes,
+    mes: mesNum,
+    ano: ano,
+    valorInvestido: valor,
+    leadsGerados: 0,
+    custoPorLead: 0,
+    obs: "",
+    dataCriacao: new Date().toISOString(),
+    criadoPor: usuarioAtual ? usuarioAtual.nome : "",
+    tipoLancamento: "gasto_verba"
+  };
+  var btn = document.querySelector("#formGastoVerba button");
+  if (btn) { btn.disabled = true; btn.textContent = "Salvando..."; }
+  db.collection("campanhas").add(gasto)
+    .then(function() {
+      abrirTelaMarketing("participacao");
+    })
+    .catch(function(err) {
+      alert("Erro ao salvar gasto: " + (err.message || err));
+      if (btn) { btn.disabled = false; btn.textContent = "💾 Salvar"; }
+    });
+}
+
+// ── PAINEL MARKETING ADMIN (master/dono/financeiro) ──
+function abrirModuloMarketing() {
+  var conteudo = document.getElementById("conteudo");
+  var conteudoInterno = document.getElementById("conteudo-interno");
+  if (!conteudo || !conteudoInterno) return;
+  conteudo.style.display = "block";
+  document.querySelectorAll(".pagina").forEach(function(p){ p.classList.remove("ativa"); });
+  conteudoInterno.innerHTML = '<div class="card"><p>Carregando dados de marketing...</p></div>';
+
+  var mes    = getMesAtivo();
+  var ano    = mes.split("-")[0];
+  var mesNum = mes.split("-")[1];
+
+  var podeDefinirVerba = (usuarioAtual && (
+    usuarioAtual.perfil === "master" ||
+    usuarioAtual.perfil === "financeiro" ||
+    usuarioAtual.perfil === "dono"
+  ));
+
+  Promise.all([
+    db.collection("leads").where("ano","==",ano).where("mes","==",mesNum).get(),
+    db.collection("campanhas").where("ano","==",ano).where("mes","==",mesNum).get(),
+    db.collection("configMarketing").where("mes","==",mesNum).where("ano","==",ano).get()
+  ]).then(function(results) {
+    var leadsSnap = results[0];
+    var campSnap  = results[1];
+    var cfgSnap   = results[2];
+
+    var leads = []; leadsSnap.forEach(function(d){ leads.push(d.data()); });
+    var camps = []; campSnap.forEach(function(d){ camps.push(d.data()); });
+
+    var verbaMensal = 0;
+    if (!cfgSnap.empty) verbaMensal = parseFloat(cfgSnap.docs[0].data().verbaMensal || 0);
+
+    // ── Cálculos Card 1 — Verba
+    var totalInvest = 0;
+    camps.forEach(function(c){ totalInvest += parseFloat(c.valorInvestido || 0); });
+    var disponivel = verbaMensal - totalInvest;
+    var pctUsado   = verbaMensal > 0 ? Math.min((totalInvest / verbaMensal) * 100, 100) : 0;
+    var corDisp    = disponivel < 0 ? "#dc2626" : "#16a34a";
+
+    // ── Cálculos Card 2 — Por Canal
+    var porCanal = {};
+    camps.forEach(function(c){
+      var canal = c.canal || "Outro";
+      porCanal[canal] = (porCanal[canal] || 0) + parseFloat(c.valorInvestido || 0);
+    });
+
+    // ── Cálculos Card 3 — ROI
+    var totalLeads        = leads.length;
+    var leadsFechados     = leads.filter(function(l){ return l.status === "Fechado"; }).length;
+    var totalLeadsGerados = 0;
+    camps.forEach(function(c){ totalLeadsGerados += parseInt(c.leadsGerados || 0); });
+    var taxaConv       = totalLeads > 0 ? ((leadsFechados / totalLeads) * 100).toFixed(1) : "0.0";
+    var custoPorLead   = totalLeadsGerados > 0 ? (totalInvest / totalLeadsGerados).toFixed(2) : "0.00";
+    var custoPorCliente= leadsFechados > 0 ? (totalInvest / leadsFechados).toFixed(2) : "0.00";
+
+    // ── Cálculos Card 4 — Participação
+    var d = _calcularSobraProlabore();
+    var lucroLiquido    = d.sobra > 0 ? d.sobra : 0;
+    var participacaoMkt = lucroLiquido * 0.10;
+
+    // ── HTML Card 2 — Canais
+    var canaisHTML = Object.keys(porCanal).length > 0
+      ? Object.keys(porCanal).map(function(k){
+          return '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #F3F4F6">'
+            +'<span style="font-size:0.88rem;color:#374151;font-weight:600">'+k+'</span>'
+            +'<span style="font-weight:800;color:#1a73e8">R$ '+porCanal[k].toFixed(2)+'</span>'
+            +'</div>';
+        }).join('')
+      : '<p style="color:#9CA3AF;font-size:0.85rem;text-align:center;margin:4px 0">Nenhuma campanha registrada neste mês.</p>';
+
+    var btnVerba = podeDefinirVerba
+      ? '<button onclick="abrirFormVerbaMensal()" style="background:linear-gradient(135deg,#7c3aed,#6d28d9);color:white;border:none;border-radius:10px;padding:10px 16px;font-size:0.85rem;font-weight:700;cursor:pointer;width:100%;margin-top:12px">⚙️ Definir Verba do Mês</button>'
+      : '';
+
+    var html = '<div style="padding:0 0 8px">'
+      +'<div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">'
+      +'<button onclick="voltarMenuPrincipal()" style="background:#F3F4F6;color:#374151;border:none;border-radius:10px;padding:8px 14px;font-size:0.8rem;font-weight:700;cursor:pointer">← Voltar</button>'
+      +'<h2 style="margin:0;color:#e91e63;font-size:1.1rem">📣 Marketing — '+getMesLabel(mes)+'</h2>'
+      +'</div>'
+
+      // Card 1 — Verba
+      +'<div class="card" style="border-left:4px solid #7c3aed">'
+      +'<h3 style="color:#7c3aed;margin-bottom:12px">💰 Verba do Mês</h3>'
+      +'<div style="margin-bottom:8px;font-size:0.9rem"><span style="color:#6B7280">Limite liberado:</span> <strong style="color:#1F2937">R$ '+verbaMensal.toFixed(2)+'</strong></div>'
+      +'<div style="margin-bottom:8px;font-size:0.9rem"><span style="color:#6B7280">Já investido:</span> <strong style="color:#e91e63">R$ '+totalInvest.toFixed(2)+'</strong></div>'
+      +'<div style="margin-bottom:10px;font-size:0.9rem"><span style="color:#6B7280">Saldo disponível:</span> <strong style="color:'+corDisp+'">R$ '+disponivel.toFixed(2)+'</strong></div>'
+      +'<div style="background:#E5E7EB;border-radius:8px;height:12px;overflow:hidden;margin-bottom:4px">'
+      +'<div style="background:linear-gradient(90deg,#e91e63,#c2185b);height:100%;border-radius:8px;width:'+pctUsado.toFixed(0)+'%;transition:width 0.4s"></div>'
+      +'</div>'
+      +'<div style="font-size:0.72rem;color:#9CA3AF;text-align:right">'+pctUsado.toFixed(0)+'% utilizado</div>'
+      +(disponivel < 0
+        ? '<div style="background:#fef2f2;border-radius:8px;padding:8px 10px;margin-top:8px;border-left:3px solid #dc2626"><p style="margin:0;font-size:0.8rem;color:#dc2626;font-weight:700">⚠️ Verba estourada!</p></div>'
+        : '')
+      + btnVerba
+      +'</div>'
+
+      // Card 2 — Canais
+      +'<div class="card" style="border-left:4px solid #1a73e8">'
+      +'<h3 style="color:#1a73e8;margin-bottom:12px">📡 Investimentos por Canal</h3>'
+      + canaisHTML
+      +'</div>'
+
+      // Card 3 — ROI
+      +'<div class="card" style="border-left:4px solid #16a34a">'
+      +'<h3 style="color:#16a34a;margin-bottom:12px">📈 Retorno do Investimento</h3>'
+      +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">'
+      +'<div style="background:#e8f5e9;border-radius:10px;padding:12px;text-align:center"><div style="font-size:0.7rem;color:#888;text-transform:uppercase;font-weight:600">Leads Gerados</div><div style="font-size:1.6rem;font-weight:900;color:#16a34a">'+totalLeads+'</div></div>'
+      +'<div style="background:#dcfce7;border-radius:10px;padding:12px;text-align:center"><div style="font-size:0.7rem;color:#888;text-transform:uppercase;font-weight:600">Fechados</div><div style="font-size:1.6rem;font-weight:900;color:#15803d">'+leadsFechados+'</div></div>'
+      +'</div>'
+      +'<div style="margin-bottom:8px;font-size:0.9rem"><span style="color:#6B7280">Taxa de conversão:</span> <strong style="color:#16a34a">'+taxaConv+'%</strong></div>'
+      +'<div style="margin-bottom:8px;font-size:0.9rem"><span style="color:#6B7280">Custo por lead:</span> <strong style="color:#1F2937">R$ '+custoPorLead+'</strong></div>'
+      +'<div style="font-size:0.9rem"><span style="color:#6B7280">Custo por cliente fechado:</span> <strong style="color:#1F2937">R$ '+custoPorCliente+'</strong></div>'
+      +'</div>'
+
+      // Card 4 — Participação
+      +'<div class="card" style="border-left:4px solid #7c3aed;background:linear-gradient(135deg,#faf5ff,#f3e8ff)">'
+      +'<h3 style="color:#7c3aed;margin-bottom:12px">💜 Participação do Sócio Marketing</h3>'
+      +'<div style="margin-bottom:8px;font-size:0.9rem"><span style="color:#6B7280">Lucro líquido do mês:</span> <strong style="color:#1F2937">R$ '+lucroLiquido.toFixed(2)+'</strong></div>'
+      +'<div style="margin-bottom:8px;font-size:0.9rem"><span style="color:#6B7280">Participação (10%):</span> <strong style="color:#7c3aed;font-size:1.1rem">R$ '+participacaoMkt.toFixed(2)+'</strong></div>'
+      +'<div style="background:#fce4ec;border-radius:10px;padding:10px;margin-top:10px;border-left:3px solid #e91e63">'
+      +'<p style="margin:0;font-size:0.82rem;color:#c2185b;font-weight:600">⚠️ Atenção: descontar R$ '+participacaoMkt.toFixed(2)+' na distribuição de lucro dos sócios.</p>'
+      +'</div></div>'
+
+      // Div para o formulário de verba (injetado dinamicamente)
+      +'<div id="formVerbaMensal"></div>'
+      +'</div>';
+
+    conteudoInterno.innerHTML = html;
+    window.scrollTo(0,0);
+  }).catch(function(err) {
+    conteudoInterno.innerHTML = '<div class="card"><h2>Erro ao carregar marketing</h2><p>'+(err&&err.message?err.message:err)+'</p></div>';
+  });
+}
+
+// ── FORMULÁRIO DEFINIR VERBA ──
+function abrirFormVerbaMensal() {
+  var div = document.getElementById("formVerbaMensal");
+  if (!div) return;
+  var mes = getMesAtivo();
+  div.innerHTML = '<div class="form-section" style="margin-top:4px">'
+    +'<h3 style="color:#7c3aed">⚙️ Definir Verba do Mês</h3>'
+    +'<label>Mês/Ano</label>'
+    +'<input type="month" id="inputVerbaMes" value="'+mes+'"/>'
+    +'<label>Verba liberada para marketing (R$)</label>'
+    +'<input type="number" id="inputVerba" placeholder="Ex: 2000.00" min="0" step="0.01"/>'
+    +'<button onclick="salvarVerbaMensal()" style="background:linear-gradient(135deg,#7c3aed,#6d28d9);margin-top:8px">💾 Salvar Verba</button>'
+    +'<button onclick="document.getElementById(\'formVerbaMensal\').innerHTML=\'\'" style="background:#F3F4F6;color:#374151;margin-top:6px">Cancelar</button>'
+    +'</div>';
+  div.scrollIntoView({ behavior: "smooth" });
+}
+
+function salvarVerbaMensal() {
+  var mesVal = (document.getElementById("inputVerbaMes") || {}).value || "";
+  var verba  = parseFloat((document.getElementById("inputVerba") || {}).value);
+  if (!mesVal || isNaN(verba) || verba < 0) {
+    alert("Preencha o mês e o valor da verba corretamente.");
+    return;
+  }
+  var ano    = mesVal.split("-")[0];
+  var mesNum = mesVal.split("-")[1];
+
+  db.collection("configMarketing")
+    .where("mes","==",mesNum)
+    .where("ano","==",ano)
+    .get()
+    .then(function(snap) {
+      var data = {
+        mes: mesNum,
+        ano: ano,
+        mesAno: mesVal,
+        verbaMensal: verba,
+        atualizadoEm: new Date().toISOString()
+      };
+      if (!snap.empty) {
+        return db.collection("configMarketing").doc(snap.docs[0].id).set(data);
+      } else {
+        return db.collection("configMarketing").add(data);
+      }
+    })
+    .then(function() {
+      alert("Verba definida com sucesso!");
+      abrirModuloMarketing();
+    })
+    .catch(function(err) {
+      alert("Erro ao salvar: " + (err.message || err));
+    });
+}
+
+// ====== FIM MÓDULO MARKETING ======
 
 window.onload = function() {
   firebase.auth().signInAnonymously()

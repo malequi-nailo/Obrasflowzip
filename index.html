@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
 <title>ObrasFlow</title>
-<link rel="stylesheet" href="style.css?v=10"/>
+<link rel="stylesheet" href="style.css?v=11"/>
 
 <!-- Firebase 10 compat (CDN) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -252,6 +252,11 @@
       <div class="s-texto"><div class="s-nome">Folha de Ponto</div><div class="s-desc">Histórico mensal por funcionário</div></div>
       <span class="s-seta">›</span>
     </div>
+    <div class="submenu-item" onclick="abrirModuloMarketing()" style="border-top:2px solid #fce4ec;margin-top:4px">
+      <div class="atalho-icone s-icone" style="background:#fce4ec">📣</div>
+      <div class="s-texto"><div class="s-nome" style="color:#e91e63">Marketing</div><div class="s-desc">Verba, campanhas e leads</div></div>
+      <span class="s-seta">›</span>
+    </div>
   </div>
 </div>
 
@@ -357,13 +362,13 @@ if ('serviceWorker' in navigator) {
   if (window.caches) {
     caches.keys().then(function(keys){
       keys.forEach(function(k){
-        if (k.indexOf('gestaoobras-v29') === -1) caches.delete(k);
+        if (k.indexOf('gestaoobras-v31') === -1) caches.delete(k);
       });
     });
   }
 }
 </script>
-<script src="script.js?v=29"></script>
-<div id="versaoApp" style="position:fixed;bottom:2px;right:6px;font-size:0.6rem;color:rgba(0,0,0,0.25);pointer-events:none;z-index:9999;font-family:Inter,sans-serif">v29</div>
+<script src="script.js?v=32"></script>
+<div id="versaoApp" style="position:fixed;bottom:2px;right:6px;font-size:0.6rem;color:rgba(0,0,0,0.25);pointer-events:none;z-index:9999;font-family:Inter,sans-serif">v32</div>
 </body>
 </html>
