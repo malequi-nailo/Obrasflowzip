@@ -1417,8 +1417,8 @@ function _calcularSobraProlabore() {
       totalCustosP += c.valor;
     }
   }
-  // MO dos sócios soma ao faturamento — aumenta a sobra que é dividida como lucro
-  entradas += totalMoSocios;
+  // MO dos sócios NÃO é somada ao faturamento — o pagamento do cliente já entra como "entrada" real,
+  // evitando dupla contagem. A MO dos sócios é apenas rastreada para referência.
   for(var i=0;i<funcionarios.length;i++) totalFolha+=funcionarios[i].custoTotal;
   totalFolha += folhaLanc;
   if (totalFolha < maoObraCusto) totalFolha = maoObraCusto;
@@ -1499,9 +1499,9 @@ function renderProlabore() {
       avisoMao = '<p style="font-size:0.75rem;color:#888;margin-top:4px">↳ Inclui R$ '+d.maoObraCusto.toFixed(2)+' de M.O. de funcionários (estimativa do orçamento).</p>';
     }
   }
-  // Nota de MO dos sócios dentro do faturamento
+  // Nota de MO dos sócios — apenas informativa, não somada ao faturamento
   var notaMoSocios = d.totalMoSocios > 0
-    ? '<p style="font-size:0.75rem;color:#2e7d32;margin-top:2px">↳ Inclui R$ '+d.totalMoSocios.toFixed(2)+' de M.O. dos sócios (faturamento — dividido como lucro)</p>'
+    ? '<p style="font-size:0.75rem;color:#888;margin-top:2px">↳ M.O. dos sócios registrada: R$ '+d.totalMoSocios.toFixed(2)+' (já inclusa no faturamento recebido — não duplicada)</p>'
     : '';
 
   html += '<div class="card" style="background:#f0f7ff;">'
