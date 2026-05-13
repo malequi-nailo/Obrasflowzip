@@ -63,4 +63,4 @@ Stack: HTML + CSS + JavaScript puro + Firebase Firestore (banco de dados) + Fire
 - `leads/{id}` — leads de marketing (campos: nome, telefone, cidade, servico, origem, status, obs, mes, ano, mesAno)
 - `campanhas/{id}` — campanhas de marketing (campos: nome, canal, mesAno, mes, ano, valorInvestido, leadsGerados, custoPorLead, obs)
 
-## Versão Atual: v30
+## Versão Atual: v33

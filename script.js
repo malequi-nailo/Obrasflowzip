@@ -2151,7 +2151,9 @@ function telaDiario() {
   });
   return '<h2>📓 Diario de Obra</h2>'
   +'<div class="card" style="background:#fff8e1;border-left:4px solid #fb8c00">'
-  +'<p style="font-size:0.85rem;color:#fb8c00;font-weight:bold">📅 Registro do dia: '+new Date().toLocaleDateString("pt-BR")+'</p>'
+  +'<label style="font-size:0.82rem;color:#fb8c00;font-weight:bold;margin-bottom:4px;display:block">📅 Data do registro</label>'
+  +'<input type="date" id="dataDiario" value="'+hoje+'" max="'+hoje+'" onchange="renderDiarioHoje()" style="width:100%;padding:9px 12px;border:1px solid #fde68a;border-radius:8px;font-size:0.95rem;background:#fffde7;color:#333;font-family:inherit"/>'
+  +'<p style="font-size:0.75rem;color:#aaa;margin:4px 0 0">Para relançar um dia anterior, basta selecionar a data acima.</p>'
   +'</div>'
   +'<div class="card">'
   +'<label>Cliente</label>'
@@ -2159,7 +2161,7 @@ function telaDiario() {
   +'<label>Orcamento</label>'
   +'<select id="orcDiario"><option value="">Selecione o cliente primeiro...</option></select>'
   +'<label>Anotacoes do Dia</label>'
-  +'<textarea id="textoDiario" placeholder="O que foi feito hoje?" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;font-size:0.95rem;min-height:120px;resize:vertical;font-family:inherit"></textarea>'
+  +'<textarea id="textoDiario" placeholder="O que foi feito?" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;font-size:0.95rem;min-height:120px;resize:vertical;font-family:inherit"></textarea>'
   +'<label style="margin-top:10px">Fotos do Dia</label>'
   +'<div style="display:flex;gap:10px;margin-bottom:10px">'
   +'<button onclick="document.getElementById(\'fotoCamera\').click()" style="flex:1;background:#1a73e8">📷 Camera</button>'
@@ -2234,15 +2236,38 @@ function salvarDiarioHoje() {
   var texto   = document.getElementById("textoDiario").value.trim();
   if(!cliente||!orc){alert("Selecione cliente e orcamento!");return;}
   if(!texto&&!fotosDiarioBase64.length){alert("Adicione anotacao ou foto!");return;}
-  var hoje = new Date().toISOString().split("T")[0];
-  var reg  = {cliente:cliente, orc:orc, data:hoje, texto:texto,
+  var dataSel = (document.getElementById("dataDiario") && document.getElementById("dataDiario").value) || new Date().toISOString().split("T")[0];
+  var reg  = {cliente:cliente, orc:orc, data:dataSel, texto:texto,
               fotos:fotosDiarioBase64.slice(), fechado:false,
               salvoPor: usuarioAtual ? usuarioAtual.nome : ""};
   // Salva como documento individual — sem risco de sobrescrever dados de outro usuário
   salvarEntradaDiario(reg);
   // Atualiza array local (o onSnapshot também vai atualizar, mas antecipa)
-  var idx = diario.findIndex(function(d){ return d.data===hoje&&d.orc===orc; });
+  var idx = diario.findIndex(function(d){ return d.data===dataSel&&d.orc===orc; });
   if(idx>=0) diario[idx]=reg; else diario.push(reg);
+  // Atualiza registros (pasta da obra) imediatamente — lê Firestore antes de salvar
+  db.collection("dados").doc("registros").get().then(function(doc) {
+    var regAtual = (doc.exists && doc.data().lista) ? doc.data().lista : registros;
+    var idxR = regAtual.findIndex(function(r){ return r.orc===orc; });
+    if(idxR<0){
+      regAtual.push({cliente:cliente, orc:orc, dias:[reg]});
+    } else {
+      var dIdx = regAtual[idxR].dias ? regAtual[idxR].dias.findIndex(function(d){ return d.data===dataSel; }) : -1;
+      if(!regAtual[idxR].dias) regAtual[idxR].dias = [];
+      if(dIdx>=0) regAtual[idxR].dias[dIdx]=reg; else regAtual[idxR].dias.push(reg);
+    }
+    registros = regAtual;
+    salvar("registros", registros);
+  }).catch(function() {
+    var idxR = registros.findIndex(function(r){ return r.orc===orc; });
+    if(idxR<0){ registros.push({cliente:cliente,orc:orc,dias:[reg]}); }
+    else {
+      if(!registros[idxR].dias) registros[idxR].dias = [];
+      var dIdx = registros[idxR].dias.findIndex(function(d){ return d.data===dataSel; });
+      if(dIdx>=0) registros[idxR].dias[dIdx]=reg; else registros[idxR].dias.push(reg);
+    }
+    salvar("registros", registros);
+  });
   alert("Anotação salva!");
   renderDiarioHoje();
 }
@@ -2252,15 +2277,16 @@ function fecharExpediente() {
   var orc     = document.getElementById("orcDiario").value;
   var texto   = document.getElementById("textoDiario").value.trim();
   if(!cliente||!orc){alert("Selecione cliente e orcamento!");return;}
-  if(!confirm("Fechar expediente de hoje para "+orc+" - "+cliente+"?")) return;
-  var hoje = new Date().toISOString().split("T")[0];
-  var reg  = {cliente:cliente, orc:orc, data:hoje, texto:texto,
+  var dataSel = (document.getElementById("dataDiario") && document.getElementById("dataDiario").value) || new Date().toISOString().split("T")[0];
+  var dataFmt = dataSel.split("-").reverse().join("/");
+  if(!confirm("Fechar expediente de "+dataFmt+" para "+orc+" - "+cliente+"?")) return;
+  var reg  = {cliente:cliente, orc:orc, data:dataSel, texto:texto,
               fotos:fotosDiarioBase64.slice(), fechado:true,
               salvoPor: usuarioAtual ? usuarioAtual.nome : ""};
   // Salva entrada do diário como doc individual
   salvarEntradaDiario(reg);
   // Atualiza array local
-  var idx = diario.findIndex(function(d){ return d.data===hoje&&d.orc===orc; });
+  var idx = diario.findIndex(function(d){ return d.data===dataSel&&d.orc===orc; });
   if(idx>=0) diario[idx]=reg; else diario.push(reg);
 
   // Para registros: lê a versão mais recente do Firestore antes de salvar
@@ -2271,7 +2297,8 @@ function fecharExpediente() {
     if(idxR<0){
       regAtual.push({cliente:cliente, orc:orc, dias:[reg]});
     } else {
-      var dIdx = regAtual[idxR].dias.findIndex(function(d){ return d.data===hoje; });
+      if(!regAtual[idxR].dias) regAtual[idxR].dias = [];
+      var dIdx = regAtual[idxR].dias.findIndex(function(d){ return d.data===dataSel; });
       if(dIdx>=0) regAtual[idxR].dias[dIdx]=reg; else regAtual[idxR].dias.push(reg);
     }
     registros = regAtual;
@@ -2281,7 +2308,8 @@ function fecharExpediente() {
     var idxR = registros.findIndex(function(r){ return r.orc===orc; });
     if(idxR<0){ registros.push({cliente:cliente,orc:orc,dias:[reg]}); }
     else {
-      var dIdx=registros[idxR].dias.findIndex(function(d){ return d.data===hoje; });
+      if(!registros[idxR].dias) registros[idxR].dias = [];
+      var dIdx=registros[idxR].dias.findIndex(function(d){ return d.data===dataSel; });
       if(dIdx>=0) registros[idxR].dias[dIdx]=reg; else registros[idxR].dias.push(reg);
     }
     salvar("registros",registros);
@@ -2296,9 +2324,14 @@ function renderDiarioHoje() {
   var el = document.getElementById("diarioHojeVer");
   if(!el) return;
   var hoje = new Date().toISOString().split("T")[0];
-  var lista = diario.filter(function(d){ return d.data===hoje; });
-  if(!lista.length){el.innerHTML='<p style="color:#aaa;font-size:0.85rem;text-align:center">Nenhum registro hoje ainda.</p>';return;}
-  var html='<h3 style="color:#1a73e8;margin-bottom:10px">📋 Registros de Hoje</h3>';
+  var dataSel = (document.getElementById("dataDiario") && document.getElementById("dataDiario").value) || hoje;
+  var dataFmt = dataSel.split("-").reverse().join("/");
+  var ehHoje = dataSel === hoje;
+  var lista = diario.filter(function(d){ return d.data===dataSel; });
+  var titulo = ehHoje ? '📋 Registros de Hoje' : '📋 Registros de '+dataFmt;
+  var semRegistro = ehHoje ? 'Nenhum registro hoje ainda.' : 'Nenhum registro para '+dataFmt+'.';
+  if(!lista.length){el.innerHTML='<p style="color:#aaa;font-size:0.85rem;text-align:center">'+semRegistro+'</p>';return;}
+  var html='<h3 style="color:#1a73e8;margin-bottom:10px">'+titulo+'</h3>';
   lista.forEach(function(d){
     var cor=d.fechado?"#43a047":"#fb8c00";
     html+='<div style="background:white;border-radius:12px;padding:14px;box-shadow:0 2px 8px rgba(0,0,0,0.08);margin-bottom:10px;border-left:4px solid '+cor+'">'
@@ -2530,7 +2563,13 @@ function abrirArquivoRegistro(idxRegistro, tipo) {
   }
   else if (tipo === "diario") {
     titulo = "📁 Diário de Obras";
-    var dias = (r.dias||[]).slice().sort(function(a,b){ return b.data.localeCompare(a.data); });
+    // Mescla dias do registros.dias com diario_entries (onSnapshot) para evitar desaparecimento
+    var diasMapa = {};
+    (r.dias||[]).forEach(function(d){ if(d.data) diasMapa[d.data] = d; });
+    (diario||[]).filter(function(d){ return d.orc === r.orc; }).forEach(function(d){
+      if(d.data) diasMapa[d.data] = d; // diario_entries tem prioridade (mais confiável)
+    });
+    var dias = Object.values(diasMapa).sort(function(a,b){ return b.data.localeCompare(a.data); });
     if (!dias.length) {
       conteudo = '<p style="color:#aaa;padding:12px;text-align:center">Nenhum dia registrado ainda.</p>';
     } else {
